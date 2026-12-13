@@ -18,6 +18,7 @@ website:
   title: "EpiModel Gallery"
   description: "Template examples for extending EpiModel to model infectious disease dynamics over networks"
   favicon: brand/mark.svg
+  google-analytics: "G-JL64DTF607"
   navbar:
     background: dark
     logo: brand/mark.svg
