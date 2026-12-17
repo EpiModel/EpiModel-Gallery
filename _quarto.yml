@@ -18,7 +18,6 @@ website:
   title: "EpiModel Gallery"
   description: "Template examples for extending EpiModel to model infectious disease dynamics over networks"
   favicon: brand/mark.svg
-  google-analytics: "G-JL64DTF607"
   navbar:
     background: dark
     logo: brand/mark.svg
@@ -89,6 +88,8 @@ website:
 
 format:
   html:
+    # Google Analytics, unless the browser has opted out (?notrack=1)
+    include-in-header: _analytics.html
     theme: [cosmo, brand/_brand.scss, styles/_theme.scss]
     css: brand/brand.css
     grid:
