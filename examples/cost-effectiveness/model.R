@@ -108,11 +108,12 @@ draw_population <- function(N) {
   people
 }
 
-# People who turn 18 while transmission is being modeled
+# People who turn 18 while transmission is being modeled. They arrive in the
+# month after their birthday.
 draw_newcomers <- function(N, months) {
   n <- rpois(1, N / sum(survival) * months / 12)
   cbind(at = sample(1 + seq_len(months), n, replace = TRUE),
-        draw_people(n, rep(18, n)))
+        draw_people(n, 18 + runif(n) / 12))
 }
 
 # Partnerships last 6 months on average. The departure rate belongs to the
@@ -332,7 +333,8 @@ runs <- future.apply::future_lapply(seq_len(nsims), one_simulation,
 future::plan("sequential")
 runs <- do.call(rbind, runs)
 runs$strategy <- factor(runs$strategy, strategies$strategy)
-# To try other prices in a later session, save the runs: saveRDS(runs, "x.rds")
+# To try other prices in a later session, save the runs and the inputs:
+# saveRDS(list(runs = runs, inputs = inputs), "x.rds")
 
 
 # 4. The epidemics ------------------------------------------------------------
@@ -344,14 +346,14 @@ colors <- c("No PrEP" = "#7f8e9c", "3+ partners" = "#35248a",
 policy <- runs[runs$year >= 1, ]
 on <- policy[policy$year <= policy.years, ]
 
-# Epidemic without PrEP: new infections per 100 person-years at risk, and
-# the percent of adults under 65 living with HIV
+# Epidemic without PrEP, among adults under 65: new infections per 100
+# person-years at risk, and the percent living with HIV
 base <- on[on$strategy == "No PrEP", ]
 epidemic <- data.frame(
   years = c("1 to 10", "11 to 20", "21 to 30", "31 to 40"),
   t(sapply(0:3, function(k) {
     d <- base[ceiling(base$year / (policy.years / 4)) == k + 1, ]
-    c(incidence = 100 * sum(d$si.flow) / sum(d$at.risk),
+    c(incidence = 100 * sum(d$si.flow.under65) / sum(d$at.risk),
       prevalence = 100 * sum(d$under65.hiv) / sum(d$under65.hiv + d$at.risk))
   }))
 )
@@ -386,7 +388,8 @@ care.cost <- c(under65 = 9154, over65 = 22356)
 wtp <- 1e5
 discount <- 0.03
 
-# Discounted person-years in each state, per strategy and simulation
+# Discounted person-years in each state, per strategy and simulation. All of
+# the PrEP is counted, whoever the infections and QALYs are counted for.
 count_up <- function(d, rate = discount, who = c("willing", "unwilling")) {
   w <- (1 + rate)^-(d$year - 0.5)
   pick <- function(v) rowSums(d[paste(v, who, sep = ".")])
@@ -397,7 +400,7 @@ count_up <- function(d, rate = discount, who = c("willing", "unwilling")) {
     over65 = pick("over65") * w,
     under65 = (pick("alive") - pick("over65")) * w,
     utility = pick("utility") * w,
-    infections = d$si.flow,
+    infections = pick("si.flow"),
     unwilling = d$si.flow.unwilling
   )
   out <- aggregate(counts, d[c("sim", "strategy")], sum)

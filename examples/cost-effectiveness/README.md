@@ -4,11 +4,11 @@
 
 A cost-effectiveness analysis of HIV pre-exposure prophylaxis (PrEP) on a dynamic partnership network. PrEP is offered to people with at least 3, 2, 1, or 0 partners in the last 6 months, everyone in the population is followed for life, and the analysis finds the highest price at which each step up in eligibility is worth paying for. It is a template for the economic evaluation of any intervention in EpiModel, built on four ideas:
 
-1. **The simulation counts people, not dollars.** The `tally` module records person-time by HIV status, age, and PrEP use, along with the sum of age-specific utilities. Prices, discounting, and the value of a QALY are applied to those counts afterward, so a new price needs no new simulation. An interactive chart on the website does this in the browser.
+1. **The simulation counts people, not dollars.** The modules record PrEP use and person-time by HIV status and age, along with the sum of age-specific utilities. Prices, discounting, and the value of a QALY are applied to those counts afterward, so a new price needs no new simulation. An interactive chart on the website does this in the browser.
 
 2. **Eligibility comes from partnership history.** `get_cumulative_degree()` counts each person's partners over the last 6 months from the cumulative edgelist, which a compartmental model cannot do. A lottery with the same number of PrEP places shows what the partner count is worth.
 
-3. **Transmission and follow-up have separate horizons.** The policy and transmission run for 40 years. The `end.horizon` control then removes the network, infection, and arrival modules, and the simulation follows the survivors for the rest of their lives at little cost, because an infection averted late in the program still saves decades of treatment.
+3. **Transmission and follow-up have separate horizons.** The policy and transmission run for 40 years. The `end.horizon` control then removes the network, infection, and arrival modules, and the simulation follows the survivors for another 85 years at little cost, because an infection averted late in the program still saves decades of treatment.
 
 4. **Every strategy uses the same people and the same luck.** Each person's lifespan, resistance to infection, time to treatment, and place in the lottery are drawn when they are created, and no custom module decides anything at random. Differences between strategies are then much less noisy than with unrelated simulations.
 
@@ -29,7 +29,7 @@ The population of 3,000 adults has a lower- and a higher-activity group, enters 
 | No PrEP | Nobody |
 | 3+, 2+, 1+ partners | HIV-negative adults under 65 with at least that many partners in the last 6 months |
 | Everyone | All HIV-negative adults under 65 |
-| Lottery | As many people as the 3+ program, chosen at random and kept on PrEP while eligible |
+| Lottery | As many people as the 3+ program has each month, in the order of a lottery drawn once |
 | Withdrawn | The 3+ program, ended after 20 years |
 
 ## Modules
@@ -37,7 +37,7 @@ The population of 3,000 adults has a lower- and a higher-activity group, enters 
 | Module | Purpose |
 |--------|---------|
 | `care` | Starts HIV treatment after each person's delay |
-| `prep` | Offers and stops PrEP by partner count or lottery |
+| `prep` | Offers and stops PrEP by partner count or lottery, and counts the people on it |
 | `infect` | Adds up each person's exposure and infects them when it passes their resistance |
 | `age_die` | Aging, sexual retirement at 65, and death |
 | `arrive` | Adds the same 18-year-olds in the same month under every strategy |
@@ -53,7 +53,7 @@ Rscript examples/cost-effectiveness/model.R
 Rscript examples/cost-effectiveness/model.R "run_full <- TRUE"
 ```
 
-The incremental cost-effectiveness tables use the `dampack` package, which is optional: `install.packages("dampack")`.
+The incremental cost-effectiveness tables use the `dampack` package, which is optional for `model.R` and needed to render `index.qmd`: `install.packages("dampack")`.
 
 ## Notes
 

@@ -52,8 +52,9 @@ prep <- function(dat, at) {
   # Rule 1. At a visit every 3 months, offer PrEP to people with at least
   # prep.min partners in the last 6 months, counted from the cumulative
   # edgelist: this month (partnerships that are ongoing) and, with truncate = 5,
-  # those last active in the 5 months before. People who no longer meet the
-  # rule stop.
+  # those last active in the 5 months before. Two people who part and reunite
+  # within the 6 months count as two partnerships, which is rare here. People
+  # who no longer meet the rule stop.
   if (rule == "partners") {
     visit <- which(can & (get_attr(dat, "unique_id") + at) %% 3 == 0)
     if (length(visit) > 0) {
@@ -65,7 +66,8 @@ prep <- function(dat, at) {
   }
 
   # Rule 2. A fixed number of places each month, filled by lottery. People keep
-  # their ticket for life, so a winner stays on PrEP while able to take it.
+  # their ticket for life, and each month the places go to the lowest tickets
+  # among those who can take PrEP.
   if (rule == "lottery") {
     places <- get_param(dat, "prep.places")[at]
     ticket <- get_attr(dat, "lottery")
@@ -73,6 +75,7 @@ prep <- function(dat, at) {
   }
 
   dat <- set_attr(dat, "onPrep", onPrep)
+  dat <- set_epi(dat, "prep", sum(onPrep))
   return(dat)
 }
 
@@ -111,9 +114,14 @@ infect <- function(dat, at) {
   dat <- set_attr(dat, "exposure", exposure)
   dat <- set_attr(dat, "status", status)
   dat <- set_attr(dat, "infTime", infTime)
+
+  # Count them all, by willingness to take PrEP, and under 65. A few people are
+  # infected after 65, by a partner they already had.
+  willing <- get_attr(dat, "willing")[new]
   dat <- set_epi(dat, "si.flow", length(new))
-  dat <- set_epi(dat, "si.flow.unwilling",
-                 sum(get_attr(dat, "willing")[new] == 0))
+  dat <- set_epi(dat, "si.flow.willing", sum(willing == 1))
+  dat <- set_epi(dat, "si.flow.unwilling", sum(willing == 0))
+  dat <- set_epi(dat, "si.flow.under65", sum(activity[new] != "retired"))
   return(dat)
 }
 
@@ -171,7 +179,6 @@ arrive <- function(dat, at) {
 tally <- function(dat, at) {
   alive <- get_attr(dat, "active") == 1
   status <- get_attr(dat, "status")
-  onPrep <- get_attr(dat, "onPrep")
   age <- floor(get_attr(dat, "age"))
   willing <- get_attr(dat, "willing")
   utility <- get_param(dat, "utility.age")[pmin(age, 100) + 1]
@@ -187,7 +194,6 @@ tally <- function(dat, at) {
     dat <- set_epi(dat, paste0("treated", tag), sum(who & status == "t"))
     dat <- set_epi(dat, paste0("utility", tag), sum(utility[who]))
   }
-  dat <- set_epi(dat, "prep", sum(alive & onPrep == 1))
 
   # Checks on the epidemic and on the network inside the simulation
   activity <- get_attr(dat, "activity")
