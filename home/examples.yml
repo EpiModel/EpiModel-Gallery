@@ -231,11 +231,11 @@ examples:
 
   cost-effectiveness:
     short: "Cost-effectiveness"
-    summary: "Costs and QALYs with discounting, accrued during the simulation, and the ICER of universal prophylaxis against no intervention."
-    states: [[S, s, Susceptible], [I, i, Infectious]]
+    summary: "Who should be offered HIV PrEP, and at what price? Eligibility by number of recent partners, everyone followed for life, and an interactive chart of the best program at any price."
+    states: [[S, s, Susceptible], [I, i, Untreated HIV], [T, t, On treatment]]
     model: [SI]
     network: [One layer]
-    disease: Teaching model
+    disease: Sexually transmitted
     interventions: [Prophylaxis]
     techniques: [Vital dynamics, Age structure, Cost-effectiveness]
-    builds-on: [si-vital-dynamics]
+    builds-on: [si-vital-dynamics, hiv]

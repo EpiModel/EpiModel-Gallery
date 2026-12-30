@@ -1,237 +1,201 @@
 
 ##
-## Simple Cost-effectiveness Model (Simple SI model with cost and utility tracking)
-## EpiModel Gallery (https://github.com/statnet/EpiModel-Gallery)
+## Cost-Effectiveness Analysis: Who Should Be Offered PrEP, and at What Price?
+## EpiModel Gallery (https://github.com/EpiModel/EpiModel-Gallery)
 ##
-## Author: Gregory Knowlton (University of Minnesota)
-## Date: October 2021
+## Authors: Samuel M. Jenness (Emory University),
+##          Gregory Knowlton (University of Minnesota; original example, 2021)
+## Date: December 2026
 ##
 
-# Cost/Utility Tracking Module ------------------------------------------------
-
-costeffect <- function(dat, at) {
-
-  # If the start of the analytic time horizon has not been reached, skip module
-  cea.start <- get_param(dat, "cea.start")
-  if (at < cea.start) {
-    return(dat)
-  }
-
-  # Import attributes
-  active <- get_attr(dat, "active")
-  age <- get_attr(dat, "age")
-  status <- get_attr(dat, "status")
-
-  # Import parameters
-  sus.cost <- get_param(dat, "sus.cost")
-  inf.cost <- get_param(dat, "inf.cost")
-  sus.qaly <- get_param(dat, "sus.qaly")
-  inf.qaly <- get_param(dat, "inf.qaly")
-  age.decrement <- get_param(dat, "age.decrement")
-  disc.rate <- get_param(dat, "disc.rate")
-  inter.cost <- get_param(dat, "inter.cost", override.null.error = TRUE)
-  inter.start <- get_param(dat, "inter.start", override.null.error = TRUE)
-  end.horizon <- get_param(dat, "end.horizon", override.null.error = TRUE)
-
-  # Identify relevant sub-populations
-  idsSus <- which(active == 1 & status == "s")
-  idsInf <- which(active == 1 & status == "i")
-
-  # Account for costs of each sub-population
-  pop.sus.cost <- length(idsSus) * sus.cost
-  pop.inf.cost <- length(idsInf) * inf.cost
-
-  # Account for intervention costs
-  # Costs accrue uniformly from intervention start to end horizon
-  if (!is.null(inter.start) && at < end.horizon) {
-    inter.cost <- inter.cost / (end.horizon - inter.start)
-  } else {
-    inter.cost <- 0
-  }
-
-  # Account for effects (QALYs) of each sub-population
-  # QALY parameters by health state and age decrements must be converted to weekly time-step
-  pop.sus.qaly <- sum((age[idsSus] * age.decrement + sus.qaly) / 52, na.rm = TRUE)
-  pop.inf.qaly <- sum((age[idsInf] * age.decrement + inf.qaly) / 52, na.rm = TRUE)
-
-  # Aggregate costs and effects
-  pop.cost <- pop.sus.cost + pop.inf.cost + inter.cost
-  pop.qaly <- pop.sus.qaly + pop.inf.qaly
-
-  # Discount aggregated costs and effects
-  t <- at - cea.start
-  pop.cost.disc <- pop.cost * 1 / (1 + disc.rate) ^ (t / 52)
-  pop.qaly.disc <- pop.qaly * 1 / (1 + disc.rate) ^ (t / 52)
-
-  ## Summary statistics ##
-  dat <- set_epi(dat, "cost", pop.cost)
-  dat <- set_epi(dat, "qaly", pop.qaly)
-  dat <- set_epi(dat, "cost.disc", pop.cost.disc)
-  dat <- set_epi(dat, "qaly.disc", pop.qaly.disc)
-
-  return(dat)
-}
-
-# Updated Aging Module --------------------------------------------------------
-
-aging <- function(dat, at) {
-
-  # Update age on attr and also the network
-  active <- get_attr(dat, "active")
-  idsActive <- which(active == 1)
-  age <- get_attr(dat, "age")
-  age[idsActive] <- age[idsActive] + 1 / 52
-  dat <- set_attr(dat, "age", age)
-
-  ## Summary statistics ##
-  dat <- set_epi(dat, "meanAge", mean(age[idsActive], na.rm = TRUE))
-
-  return(dat)
-}
+# Every person is created with four numbers drawn in advance: how much hazard
+# of death they survive (lifespan), how much exposure to HIV they withstand
+# (resistance), how long an infection goes undiagnosed (delay), and a place in
+# the lottery (lottery). None of the modules below decides anything at random,
+# so a person's luck is the same under every strategy and only their exposure
+# differs. The network model is the only source of chance once a run starts.
 
 
-# Updated Departure Module -----------------------------------------------------
+# 1. HIV treatment ------------------------------------------------------------
 
-dfunc <- function(dat, at) {
-
-  ## Attributes
-  active <- get_attr(dat, "active")
-  active.s <- get_attr(dat, "active.s")
-  exitTime <- get_attr(dat, "exitTime")
-  age <- get_attr(dat, "age")
-
-  ## Parameters
-  death.rates <- get_param(dat, "death.rates")
-
-  ## Query active
-  idsElig <- which(active == 1)
-  nElig <- length(idsElig)
-  nDeaths <- 0
-
-  if (nElig > 0) {
-
-    ## Calculate age-specific departure rates for each eligible node
-    ## Everyone older than 85 gets the final mortality
-    whole_ages_of_elig <- pmin(ceiling(age[idsElig]), 101)
-    death_rates_of_elig <- death.rates[whole_ages_of_elig]
-
-    ## Simulate departure process
-    vecDeaths <- which(rbinom(nElig, 1, 1 - exp(-death_rates_of_elig)) == 1)
-    idsDeaths <- idsElig[vecDeaths]
-    nDeaths <- length(idsDeaths)
-
-    ## Update nodal attributes
-    if (nDeaths > 0) {
-      active.s[idsDeaths] <- 0
-      active[idsDeaths] <- 0
-      exitTime[idsDeaths] <- at
-    }
-
-    ## 65+ who did not die this time-step
-    idsRetire <- setdiff(which(age >= 65 & active.s == 1), idsDeaths)
-    active.s[idsRetire] <- 0
-  }
-
-  ## Reset attr
-  dat <- set_attr(dat, "active.s", active.s)
-  dat <- set_attr(dat, "active", active)
-  dat <- set_attr(dat, "exitTime", exitTime)
-
-  ## Summary statistics
-  dat <- set_epi(dat, "d.flow", nDeaths)
-
-  return(dat)
-}
-
-
-# Updated Arrivals Module ----------------------------------------------------
-
-afunc <- function(dat, at) {
-
-  # If the end horizon has been reached, skip arrival module
-  end.horizon <- get_param(dat, "end.horizon")
-  if (at >= end.horizon) {
-    return(dat)
-  }
-
-  ## Parameters
-  n <- sum(get_attr(dat, "active") == 1)
-  a.rate <- get_param(dat, "arrival.rate")
-
-  ## Process
-  nArrivalsExp <- n * a.rate
-  nArrivals <- rpois(1, nArrivalsExp)
-
-  ## Update attributes
-  if (nArrivals > 0) {
-    dat <- append_core_attr(dat, at, nArrivals)
-    dat <- append_attr(dat, "status", "s", nArrivals)
-    dat <- append_attr(dat, "infTime", NA, nArrivals)
-    dat <- append_attr(dat, "age", 16, nArrivals)
-    dat <- append_attr(dat, "active.s", 1, nArrivals)
-  }
-
-  ## Summary statistics
-  dat <- set_epi(dat, "a.flow", nArrivals)
-
-  return(dat)
-}
-
-# Updated Infection Module ---------------------------------------------------
-
-ifunc <- function(dat, at) {
-
-  # If the end horizon has been reached, skip infection module
-  end.horizon <- get_param(dat, "end.horizon", override.null.error = TRUE)
-  if (at >= end.horizon) {
-    return(dat)
-  }
-
-  active.s <- get_attr(dat, "active.s")
-  active <- get_attr(dat, "active")
+care <- function(dat, at) {
   status <- get_attr(dat, "status")
   infTime <- get_attr(dat, "infTime")
-  inf.prob <- get_param(dat, "inf.prob")
-  act.rate <- get_param(dat, "act.rate")
-  inter.eff <- get_param(dat, "inter.eff", override.null.error = TRUE)
-  inter.start <- get_param(dat, "inter.start", override.null.error = TRUE)
+  delay <- get_attr(dat, "delay")
+  treat.delay <- get_param(dat, "treat.delay")
 
-  # Identify which individuals are still sexually active
-  idsActive.s <- which(active.s == 1)
-  idsInf <- which(active == 1 & status == "i")
-  nActive <- sum(active == 1)
-  nElig <- length(idsInf)
-  nInf <- 0
-  if (nElig > 0 && nElig < nActive) {
-    del <- discord_edgelist(dat, at, network = 1)
-    if (!(is.null(del))) {
-      # Select only rows of discordant edge list with sexually active partners
-      del <- del[which(del$sus %in% idsActive.s & del$inf %in% idsActive.s), ]
-      # Infection duration of each infected partner, recorded in the
-      # transmission matrix
-      del$infDur <- at - infTime[del$inf]
-      del$infDur[del$infDur == 0] <- 1
-      del$transProb <- rep(inf.prob, nrow(del))
-      if (!is.null(inter.eff) && at >= inter.start) {
-        # Apply reduction in transmission probability due to prophylaxis
-        del$transProb <- del$transProb * (1 - inter.eff)
-      }
-      del$actRate <- rep(act.rate, nrow(del))
-      del$finalProb <- 1 - (1 - del$transProb)^del$actRate
-      transmit <- rbinom(nrow(del), 1, del$finalProb)
-      del <- del[which(transmit == 1), ]
-      idsNewInf <- unique(del$sus)
-      status <- get_attr(dat, "status")
-      status[idsNewInf] <- "i"
-      dat <- set_attr(dat, "status", status)
-      infTime[idsNewInf] <- at
-      dat <- set_attr(dat, "infTime", infTime)
-      nInf <- length(idsNewInf)
+  # Treated people do not transmit
+  starts <- which(status == "i" & at - infTime >= 12 * treat.delay * delay)
+  status[starts] <- "t"
+
+  dat <- set_attr(dat, "status", status)
+  dat <- set_epi(dat, "it.flow", length(starts))
+  return(dat)
+}
+
+
+# 2. PrEP ---------------------------------------------------------------------
+
+prep <- function(dat, at) {
+  rule <- get_param(dat, "prep.rule")
+  onPrep <- get_attr(dat, "onPrep")
+
+  # People who can take PrEP: HIV-negative, sexually active, and willing
+  can <- get_attr(dat, "status") == "s" &
+    get_attr(dat, "activity") != "retired" & get_attr(dat, "willing") == 1
+  if (rule == "none" || at < get_param(dat, "prep.start") ||
+      at > get_param(dat, "prep.end")) {
+    can[] <- FALSE
+  }
+  onPrep[!can] <- 0
+
+  # Rule 1. At a visit every 3 months, offer PrEP to people with at least
+  # prep.min partners in the last 6 months, counted from the cumulative
+  # edgelist: this month (partnerships that are ongoing) and, with truncate = 5,
+  # those last active in the 5 months before. People who no longer meet the
+  # rule stop.
+  if (rule == "partners") {
+    visit <- which(can & (get_attr(dat, "unique_id") + at) %% 3 == 0)
+    if (length(visit) > 0) {
+      partners <- rep(0, length(visit))
+      deg <- get_cumulative_degree(dat, visit, truncate = 5)
+      partners[match(deg$index_pid, visit)] <- deg$degree
+      onPrep[visit] <- as.numeric(partners >= get_param(dat, "prep.min"))
     }
   }
-  if (nInf > 0) {
-    dat <- set_transmat(dat, del, at)
+
+  # Rule 2. A fixed number of places each month, filled by lottery. People keep
+  # their ticket for life, so a winner stays on PrEP while able to take it.
+  if (rule == "lottery") {
+    places <- get_param(dat, "prep.places")[at]
+    ticket <- get_attr(dat, "lottery")
+    onPrep <- as.numeric(can & rank(ifelse(can, ticket, Inf)) <= places)
   }
-  dat <- set_epi(dat, "si.flow", nInf)
+
+  dat <- set_attr(dat, "onPrep", onPrep)
+  return(dat)
+}
+
+
+# 3. Infection ----------------------------------------------------------------
+
+infect <- function(dat, at) {
+  status <- get_attr(dat, "status")
+  infTime <- get_attr(dat, "infTime")
+  activity <- get_attr(dat, "activity")
+  onPrep <- get_attr(dat, "onPrep")
+  exposure <- get_attr(dat, "exposure")
+
+  # Number of untreated partners with HIV
+  n.partners <- rep(0, length(status))
+  del <- discord_edgelist(dat, at, network = 1, infstat = "i")
+  if (!is.null(del)) {
+    n.partners <- tabulate(del$sus, nbins = length(status))
+  }
+
+  # This month's hazard: acts with those partners, plus partners from outside
+  # the modeled population in proportion to a person's usual number of partners
+  protected <- 1 - get_param(dat, "prep.eff") * onPrep
+  acts <- n.partners * get_param(dat, "act.rate")
+  outside <- get_param(dat, "outside.rate") / 12 *
+    get_param(dat, "mean.degree")[activity]
+  hazard <- -acts * log(1 - get_param(dat, "inf.prob") * protected) +
+    outside * protected
+
+  # Infection occurs when a person's exposure to date passes their resistance
+  exposure <- exposure + hazard
+  new <- which(status == "s" & exposure >= get_attr(dat, "resistance"))
+  status[new] <- "i"
+  infTime[new] <- at
+
+  dat <- set_attr(dat, "exposure", exposure)
+  dat <- set_attr(dat, "status", status)
+  dat <- set_attr(dat, "infTime", infTime)
+  dat <- set_epi(dat, "si.flow", length(new))
+  dat <- set_epi(dat, "si.flow.unwilling",
+                 sum(get_attr(dat, "willing")[new] == 0))
+  return(dat)
+}
+
+
+# 4. Aging and death ----------------------------------------------------------
+
+age_die <- function(dat, at) {
+  active <- get_attr(dat, "active")
+  exitTime <- get_attr(dat, "exitTime")
+  status <- get_attr(dat, "status")
+  activity <- get_attr(dat, "activity")
+  age <- get_attr(dat, "age") + 1 / 12
+  activity[age >= 65] <- "retired"
+
+  # Background mortality by age, multiplied for people on HIV treatment, with
+  # an added rate for people whose HIV is untreated
+  rate <- get_param(dat, "death.rates")[pmin(floor(age), 100) + 1]
+  rate <- rate * ifelse(status == "t", get_param(dat, "death.rr.treated"), 1)
+  rate <- rate + ifelse(status == "i", get_param(dat, "death.untreated"), 0)
+  hazard <- get_attr(dat, "hazard") + rate / 12
+  dead <- which(active == 1 & hazard >= get_attr(dat, "lifespan"))
+  active[dead] <- 0
+  exitTime[dead] <- at
+
+  dat <- set_attr(dat, "age", age)
+  dat <- set_attr(dat, "activity", activity)
+  dat <- set_attr(dat, "hazard", hazard)
+  dat <- set_attr(dat, "active", active)
+  dat <- set_attr(dat, "exitTime", exitTime)
+  dat <- set_epi(dat, "d.flow", length(dead))
+  return(dat)
+}
+
+
+# 5. Arrivals -----------------------------------------------------------------
+
+arrive <- function(dat, at) {
+  # The same 18-year-olds arrive in the same month under every strategy
+  new <- get_param(dat, "newcomers")
+  new <- new[new$at == at, ]
+  n <- nrow(new)
+  if (n > 0) {
+    dat <- append_core_attr(dat, at, n)
+    for (a in setdiff(names(new), "at")) {
+      dat <- append_attr(dat, a, new[[a]], n)
+    }
+  }
+  dat <- set_epi(dat, "a.flow", n)
+  return(dat)
+}
+
+
+# 6. Tally --------------------------------------------------------------------
+
+tally <- function(dat, at) {
+  alive <- get_attr(dat, "active") == 1
+  status <- get_attr(dat, "status")
+  onPrep <- get_attr(dat, "onPrep")
+  age <- floor(get_attr(dat, "age"))
+  willing <- get_attr(dat, "willing")
+  utility <- get_param(dat, "utility.age")[pmin(age, 100) + 1]
+
+  # Count people, not dollars. Counts are kept separately for people who are
+  # and are not willing to take PrEP. Prices are applied after the simulation.
+  for (g in 0:1) {
+    who <- alive & willing == g
+    tag <- c(".unwilling", ".willing")[g + 1]
+    dat <- set_epi(dat, paste0("alive", tag), sum(who))
+    dat <- set_epi(dat, paste0("over65", tag), sum(who & age >= 65))
+    dat <- set_epi(dat, paste0("untreated", tag), sum(who & status == "i"))
+    dat <- set_epi(dat, paste0("treated", tag), sum(who & status == "t"))
+    dat <- set_epi(dat, paste0("utility", tag), sum(utility[who]))
+  }
+  dat <- set_epi(dat, "prep", sum(alive & onPrep == 1))
+
+  # Checks on the epidemic and on the network inside the simulation
+  activity <- get_attr(dat, "activity")
+  degree <- tabulate(get_edgelist(dat, 1), nbins = length(status))
+  dat <- set_epi(dat, "degree.lower", mean(degree[activity == "lower"]))
+  dat <- set_epi(dat, "degree.higher", mean(degree[activity == "higher"]))
+  dat <- set_epi(dat, "at.risk", sum(alive & status == "s" &
+                                       activity != "retired"))
+  dat <- set_epi(dat, "under65.hiv", sum(alive & status != "s" & age < 65))
   return(dat)
 }

@@ -1,54 +1,66 @@
-# Cost Effectiveness Model with EpiModel
-### A simple SI model with cost and utility tracking
+# Cost-Effectiveness of HIV PrEP: Who Should Be Offered It, and at What Price?
 
 ## Description
-This example shows how to use EpiModel to conduct a cost-effectiveness analysis (CEA) in the context of a sexually transmitted disease like HIV with an SI (susceptible-infected) signature within an open population undergoing birth, aging, and death. The two competing strategies compared in this CEA are 1) a baseline scenario with no intervention in place and 2) a universal prophylaxis intervention (e.g., preexposure prophylaxis) where the probability of infection per discordant sex act is halved. It is assumed that the clinical care accrued by healthy individuals is less than that of infected individuals, and by reducing the rate of infection, the prophylaxis intervention both improves health (in terms of quality adjusted life years, or QALYs) and reduces clinical care costs. However, the implementation costs of the intervention are substantial and must be weighed against the program's benefits. Given these trade-offs, this CEA answers the question of whether the prophylaxis intervention represents a cost-effective investment of resources from a population-level health care perspective.
 
-There are a number of adjustments that must be made to the estimation of the initial network as well as the simulation modules in order to conduct a cost-effectiveness analysis. These changes are described here broadly, but further details can be found within comments surrounding the model code.
+A cost-effectiveness analysis of HIV pre-exposure prophylaxis (PrEP) on a dynamic partnership network. PrEP is offered to people with at least 3, 2, 1, or 0 partners in the last 6 months, everyone in the population is followed for life, and the analysis finds the highest price at which each step up in eligibility is worth paying for. It is a template for the economic evaluation of any intervention in EpiModel, built on four ideas:
 
-First, the distinction must be made between egos who are sexually active (attribute variable `active.s`) versus those who are alive (attribute variable `active`). Individuals who are sexually inactive will not participate in the sexual network, but they should still accrue clinical care costs and QALYs until death. Individuals over age 65 are assumed to cease sexual activity, and the simulated sexual network must prevent the formation of sexual partnerships with such individuals. Partnerships involving individuals over age 65 dissolve through the same processes that apply to all other partnerships.
+1. **The simulation counts people, not dollars.** The `tally` module records person-time by HIV status, age, and PrEP use, along with the sum of age-specific utilities. Prices, discounting, and the value of a QALY are applied to those counts afterward, so a new price needs no new simulation. An interactive chart on the website does this in the browser.
 
-Second, we must carefully consider the time horizon of our analysis and specify the time step at which tracking of costs and effects begins, which usually aligns with the initiation of the intervention in question. We also must specify a final time step for the analytic time horizon, when all processes related to disease transmission, population entry, and sexual dynamics are stopped. In order to fully capture the health and costs of individuals still living at the end of this main time horizon, we continue the simulation and cost/QALY tracking until all individuals have died. These residual costs and QALYs of individuals still living at the end of the main time horizon are known as "end horizon" effects. In this Gallery example, in order to reduce computing time, the simulation is only run only for a brief section of the end horizon and not until all individuals have died.
+2. **Eligibility comes from partnership history.** `get_cumulative_degree()` counts each person's partners over the last 6 months from the cumulative edgelist, which a compartmental model cannot do. A lottery with the same number of PrEP places shows what the partner count is worth.
 
-Third, depending on the complexity of the functions defining costs and effects for simulated individuals, a cost-effectiveness module may need to be added to the simulation. Under certain circumstances, it is possible to calculate all costs and effects externally to the simulation using only the `sim$epi` output. Both methods are employed for the purpose of demonstration in `model.R`.
+3. **Transmission and follow-up have separate horizons.** The policy and transmission run for 40 years. The `end.horizon` control then removes the network, infection, and arrival modules, and the simulation follows the survivors for the rest of their lives at little cost, because an infection averted late in the program still saves decades of treatment.
 
-### Modules
-The **cost-effectiveness module** (function = `costeffect`) calculates the costs and QALYs accrued by individuals along with relevant intervention costs at each time step. Individual costs and QALYs are functions of attributes within the model.
+4. **Every strategy uses the same people and the same luck.** Each person's lifespan, resistance to infection, time to treatment, and place in the lottery are drawn when they are created, and no custom module decides anything at random. Differences between strategies are then much less noisy than with unrelated simulations.
 
-The **aging module** (function = `aging`) sets up the age attribute at the initial time step by pulling from the network object. Then it will subsequently update the age attribute in increments of a week at each time step for individuals who are still alive (attribute `active == 1`).
+The annotated tutorial, with the results, is on the [Gallery website](https://epimodel.github.io/EpiModel-Gallery/examples/cost-effectiveness/).
 
-The **death module** (function = `dfunc`)  simulates mortality as a function of an age-specific mortality rate. Assumes persons have sexual cessation at age 65. Egos who sexually retire but do not die continue to be tracked in cost-effectiveness module.
+## Model Structure
 
-The **arrival module** (function = `afunc`) implements an updated population arrival process. This module is disabled upon reaching the end horizon.
+| Status | Description |
+|--------|-------------|
+| `s` | HIV-negative; may be on PrEP |
+| `i` | HIV, untreated; transmits |
+| `t` | HIV, on treatment; does not transmit |
 
-The **infection module** (function = `ifunc`) implements SI disease transmission. Transmission is disabled for lingering partnerships involving a sexually inactive ego, and this module is disabled upon reaching the end horizon.
+The population of 3,000 adults has a lower- and a higher-activity group, enters at 18, stops forming partnerships at 65, and dies at US rates for age, with added mortality for people with HIV. Half of the population would accept PrEP if offered, and infections averted in the other half measure the indirect benefit. One time step is one month.
 
-The **network resimulation module** (function = `resim_nets`) resimulates the sexual network at each time step as individuals sexually retire, die, or enter the population. This is the default module in EpiModel. Network resimulation is turned off upon reaching the end horizon with `.control.updater.list` in `control.net()`, greatly accelerating computational speed.
+| Strategy | Who is offered PrEP |
+|----------|---------------------|
+| No PrEP | Nobody |
+| 3+, 2+, 1+ partners | HIV-negative adults under 65 with at least that many partners in the last 6 months |
+| Everyone | All HIV-negative adults under 65 |
+| Lottery | As many people as the 3+ program, chosen at random and kept on PrEP while eligible |
+| Withdrawn | The 3+ program, ended after 20 years |
 
-### Parameters
-The epidemic model parameters are basic here because we're not changing any of the core epidemiology from a simple SI model.
+## Modules
 
-* `cea.start`: the time-step at which the accounting for costs and effects begins to take place.
+| Module | Purpose |
+|--------|---------|
+| `care` | Starts HIV treatment after each person's delay |
+| `prep` | Offers and stops PrEP by partner count or lottery |
+| `infect` | Adds up each person's exposure and infects them when it passes their resistance |
+| `age_die` | Aging, sexual retirement at 65, and death |
+| `arrive` | Adds the same 18-year-olds in the same month under every strategy |
+| `tally` | Counts people, person-time, and utility |
 
-* `end.horizon`: the time-step at which the main analytic time horizon ends and the accounting of "end horizon" effects begins.
+## Running
 
-* `d_r`: the annual rate at which costs and QALYs are discounted according to when they took place relative to `cea.start`. The general rationale for discounting in CEA is that costs and benefits that are deferred have lower value than those that are realized immediately. 
+```bash
+# CI mode (3 simulations of a small population, under a minute)
+Rscript examples/cost-effectiveness/model.R
 
-* `inter.eff`: 1 - the multiplicative reduction in probability that an infection will occur given an act in a sero-discordant partnership under the prophylaxis intervention. 
+# Full settings (100 simulations of 7 strategies, about 20 minutes on ten cores)
+Rscript examples/cost-effectiveness/model.R "run_full <- TRUE"
+```
 
-* `inter.start`: the time-step at which the prophylaxis intervention begins.
+The incremental cost-effectiveness tables use the `dampack` package, which is optional: `install.packages("dampack")`.
 
-* `inter.cost`: the total cost of the intervention, spread evenly between weekly time-steps from `inter.start` to `end.horizon`.
+## Notes
 
-* `sus.cost`: the weekly cost ($) of clinical care for a healthy (susceptible) individual.
+- Six uncertain inputs are drawn once per simulation, and a regression on the inputs separates uncertainty about them from chance.
+- `dissolution_coefs(d.rate = )` uses the death rate of the people who form partnerships (ages 18 to 64), weighted by the number alive at each age. A plain average over all ages is about 9 times as high and makes partnerships last too long.
+- The inputs come from published sources, but the model is illustrative and is not calibrated to any city.
 
-* `inf.cost`: the weekly cost ($) of clinical care for an infected individual.
+## Authors
 
-* `sus.qaly`: the QALYs accrued by a healthy (susceptible) individual over one year.
-
-* `inf.qaly`: the QALYs accrued by a infected individual over one year.
-
-* `age.decrement`: the additive reduction in QALYs accrued over one year for each year of the individual's age.
-
-## Author
-Greg Knowlton, University of Minnesota
+Samuel M. Jenness, Emory University, and Gregory Knowlton, University of Minnesota, who wrote the original version of this example in October 2021.

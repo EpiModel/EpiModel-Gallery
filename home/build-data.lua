@@ -248,7 +248,7 @@ for _, name in ipairs(dirs) do
       short = str(c.short) or str(fm.title) or name,
       summary = inline_html(c.summary or fm.description) or "",
       description = str(fm.description) or "",
-      author = str(fm.author) or "",
+      author = table.concat(list(fm.author), ", "),
       date = str(fm.date) or "",
       order = tonumber(str(fm.order)) or 999,
       section = section_of[name] or "More examples",
