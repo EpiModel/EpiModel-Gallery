@@ -53,7 +53,7 @@ Six custom modules implement the model processes:
 3. **Arrivals** (`afunc`): New susceptible nodes enter at age 16. Arrivals are disabled once the end horizon is reached.
 4. **Infection** (`ifunc`): SI transmission over discordant edges, with an optional transmission probability reduction when the prophylaxis intervention is active. Disabled at the end horizon.
 5. **Cost-Effectiveness** (`costeffect`): Tracks weekly population costs and QALYs by health state, applies age-based QALY decrements and time-discounting, and records both discounted and undiscounted totals.
-6. **Network Resimulation** (`resim_nets`): Uses EpiModel's built-in module. Network resimulation is disabled at the end horizon via `control.updater.list` to accelerate computation.
+6. **Network Resimulation** (`resim_nets`): Uses EpiModel's built-in module. Network resimulation is disabled at the end horizon via `.control.updater.list` to accelerate computation.
 
 ## Setup
 
@@ -448,7 +448,7 @@ control <- control.net(
   cea.FUN = costeffect,
   resim_nets.FUN = resim_nets,
   resimulate.network = TRUE,
-  control.updater.list = control.updater.list,
+  .control.updater.list = control.updater.list,
   verbose = TRUE
 )
 
@@ -457,7 +457,7 @@ print(sim_inter)
 ```
 1. 50% reduction in per-act transmission probability when the intervention is active.
 2. Total intervention cost of $500,000 is spread evenly from `inter.start` to `end.horizon`.
-3. At the end horizon, network resimulation is turned off via `control.updater.list`, freezing the network and greatly accelerating computation during residual tracking.
+3. At the end horizon, network resimulation is turned off via `.control.updater.list`, freezing the network and greatly accelerating computation during residual tracking. The leading dot is required: `control.net()` stores an argument name it does not recognize without an error, and the updater never runs. In the network statistics printed below, the formation statistics stop at the end horizon (their standard errors print as `Inf`), and the duration and dissolution statistics include the frozen steps, which pulls them further from their targets.
 
 ### Scenario 2: No Intervention Baseline
 

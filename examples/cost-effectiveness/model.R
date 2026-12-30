@@ -156,7 +156,7 @@ control <- control.net(type = NULL,
                        cea.FUN = costeffect,
                        resim_nets.FUN = resim_nets,
                        resimulate.network = TRUE,
-                       control.updater.list = control.updater.list,
+                       .control.updater.list = control.updater.list,
                        verbose = TRUE)
 
 # Run the network model simulation with netsim
