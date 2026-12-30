@@ -1,59 +1,106 @@
 ---
-title: "Cost-Effectiveness Analysis"
-description: "Conducts cost-effectiveness analysis comparing baseline SI with universal prophylaxis, tracking QALYs and costs with discounting and vital dynamics."
-author: "Samuel M. Jenness"
-date: "2021-10-01"
-categories: [SI, cost-effectiveness, prophylaxis, economics, advanced]
+title: "Cost-Effectiveness of HIV PrEP"
+subtitle: "Who should be offered PrEP, and at what price?"
+description: "An HIV epidemic on a dynamic partnership network, with PrEP offered to people by their number of recent partners. The simulation counts people, and prices are applied afterward, so an interactive chart can find the best program at any price. The results show how much depends on whose health is counted, who gets the places, and what happens when a program ends."
+author:
+  - "Samuel M. Jenness"
+  - "Gregory Knowlton"
+date: "2026-12-29"
+categories: [HIV, PrEP, cost-effectiveness, QALYs, cumulative edgelist, uncertainty, economics, advanced]
 order: 14
 image: thumbnail.png
+resources:
+  - explorer.js
 ---
 
 ## Overview
 
-This example demonstrates how to conduct a **cost-effectiveness analysis (CEA)** within EpiModel using an SI (susceptible--infected) epidemic model with vital dynamics. The two strategies compared are: (1) a baseline scenario with no intervention, and (2) a **universal prophylaxis intervention** (analogous to pre-exposure prophylaxis for HIV) that halves the per-act probability of infection. The analysis tracks population-level clinical care **costs** and **quality-adjusted life years (QALYs)**, applies standard economic **discounting**, and computes **incremental cost-effectiveness ratios (ICERs)** to determine whether the intervention represents a cost-effective investment.
+HIV pre-exposure prophylaxis (PrEP) prevents about three of every four infections among men who have sex with men ([O Murchu et al. 2022](https://doi.org/10.1136/bmjopen-2020-048478)). In the United States in 2020, a year of PrEP cost about $790 with a generic drug and $17,230 with a branded one, monitoring visits included ([Neilan et al. 2022](https://doi.org/10.7326/M21-1548)). Offering PrEP to more people averts more infections, but each additional year of PrEP averts fewer of them. *Who should be offered PrEP, and at what price is it worth paying for?*
 
-A key structural feature of this model is the distinction between individuals who are **alive** (`active == 1`) and those who are **sexually active** (`active.s == 1`). Individuals over age 65 cease sexual activity but continue to accrue costs and QALYs until death. The model also implements a two-phase time horizon: a **main analytic horizon** during which transmission, arrivals, and network dynamics operate normally, followed by an **end horizon** phase where only cost/QALY tracking continues for individuals still alive. This captures the residual economic impact of the epidemic beyond the intervention period.
+This example answers that question with an EpiModel simulation. In a population of 3,000 adults, HIV spreads through partnerships that form and end. PrEP is offered to people with at least 3, 2, 1, or 0 partners in the last 6 months, and everyone is followed for life. Each program runs in the same 100 simulated populations. The simulation counts people, not dollars. Prices are applied to the counts afterward, so the chart below can find the best program at any price without running the model again.
 
-The example presents two equivalent approaches for computing CEA outcomes: an internal approach using a custom `costeffect` module that tracks costs and QALYs during the simulation, and an external approach that reconstructs the same quantities post-hoc from compartment counts in the simulation output. Both feed into the `dampack` package for ICER calculation and visualization.
+**Try it.** At the branded price of $17,230, raise the value of a QALY, one year of life in full health, to $150,000. The best program then includes people with 2 partners. Now select *Count only people willing to take PrEP*, and it no longer does. The program is the same; the difference is whether the infections it prevents in people who would decline PrEP count.
+
+```{ojs}
+//| echo: false
+import {explorer} from "./explorer.js"
+explorer(cea)
+```
+
+Each step in the chart is a program that offers PrEP to more people than the last. Its width is the number of people it adds, and its height is the highest price at which adding them is worth the money. Drag the red price line, or use the sliders. Steps above the line are worth buying; steps below it are not.
+
+### What the example shows
+
+- **The answer is a price for each group.** Valuing a quality-adjusted life-year (QALY) at $100,000, a year of PrEP is worth up to $42,300 for people with 3 or more partners in 6 months, $14,200 for people with 2, $6,970 for people with 1, and $2,270 for everyone else. At the generic price, every step is worth buying. In this population, where one in four adults under 65 has HIV, PrEP for everyone also costs less over a lifetime than no PrEP, although it costs more for the first 11 years. At the branded price, the best program stops at the first group.
+- **A partner count is worth more than a lottery.** The same number of PrEP places is worth $42,300 a year when given to people with 3 or more partners and $14,700 when given out at random.
+- **People who never take PrEP receive a third of the benefit.** Of the infections averted by the first program, 36% are among people who would decline PrEP under any program.
+- **Prevention that stops gives some of its benefit back.** If the first program ends after 20 years, the number of infections averted is 30% lower by year 40 than it was in year 20.
+
+These prices are uncertain. Across plausible values of the inputs, the first has a 90% interval of $23,000 to $60,000, and [Part 5](#part-5-uncertainty) shows which decisions that changes. The model is also illustrative. Its inputs come from the published literature, but it is not calibrated to any city, and it counts only the infections that PrEP itself prevents and not the HIV testing that comes with it ([Simplifications](#simplifications)). Its prices are not recommendations.
+
+::: {.callout-note}
+## EpiModel features used here
+
+- **Eligibility from partnership history**: `get_cumulative_degree()` counts each person's partners over the last 6 months from the cumulative edgelist.
+- **A lifetime horizon**: the `end.horizon` control removes the network, infection, and arrival modules after 40 years, and the simulation follows the survivors for another 85 years at little cost.
+- **Costs and QALYs from counts**: a `tally` module records person-time with `set_epi()`, and a few lines of R apply prices to it.
+- **Strategies compared on the same people**: every person's luck is drawn in advance, so that differences between strategies are not hidden by simulation noise.
+- **An open population with deaths by age**, with `dissolution_coefs(d.rate = )` set to the death rate of the people who form partnerships.
+:::
+
+::: {.callout-note}
+## How this relates to other models
+
+PrEP for men who have sex with men in the United States has been evaluated many times. An early compartmental model estimated $172,091 per QALY gained when 20% of them started PrEP and about $50,000 when PrEP went to those with 5 partners a year, and its authors could not model a mix of men at lower and higher risk because they lacked data on mixing ([Juusola et al. 2012](https://doi.org/10.7326/0003-4819-156-8-201204170-00001)). Partnership networks represent that mix directly, and network models have been used to compare the clinical indications for PrEP ([Jenness et al. 2016](https://doi.org/10.1093/infdis/jiw223)). A later analysis asked for the highest price worth paying for a new PrEP drug, as this example does ([Neilan et al. 2022](https://doi.org/10.7326/M21-1548)). This example reduces that work to a template with six short modules.
+:::
 
 ::: {.callout-tip}
-## Download standalone scripts
-- [model.R](model.R) --- Main simulation script
-- [module-fx.R](module-fx.R) --- Custom module functions
+## Download and run the standalone scripts
+
+- [model.R](model.R): main simulation script
+- [module-fx.R](module-fx.R): custom module functions
+- [explorer.js](explorer.js): the interactive chart
+
+Run `model.R` in a fresh R session from the root of the repository; it clears the workspace. Running it line by line uses the full settings on this page, which take about 20 minutes on ten cores. Set `nsims <- 10` for a run of a few minutes, and lower `ncores` on a smaller computer. `Rscript` uses small continuous-integration settings whose results are not meant to be interpreted; for the full settings from the command line, run:
+
+```bash
+Rscript examples/cost-effectiveness/model.R "run_full <- TRUE"
+```
 :::
 
 ## Model Structure
 
-| Compartment | Label | Description |
-|-------------|-------|-------------|
-| Susceptible | **S** | Not infected; at risk through network contact; accrues lower clinical costs |
-| Infectious | **I** | Infected and capable of transmitting; accrues higher clinical costs and reduced QALYs |
+### Disease states
 
-```{mermaid}
-%%| echo: false
-flowchart LR
-    in(( )) -->|"arrival<br/>(age 16)"| S
-    S["<b>S</b><br/>Susceptible<br/>cost = $150/wk<br/>QALY = 1.00/yr"] -->|"infection<br/>(si.flow)"| I["<b>I</b><br/>Infectious<br/>cost = $300/wk<br/>QALY = 0.75/yr"]
-    S -->|"age-specific<br/>mortality"| out1(( ))
-    I -->|"age-specific<br/>mortality"| out2(( ))
-    S -.->|"age >= 65<br/>sexual retirement"| S
-    I -.->|"age >= 65<br/>sexual retirement"| I
+| Status | Description | Transmits? | Leaves the state by |
+|---|---|---|---|
+| `s` | HIV-negative; may be on PrEP | No | infection, death |
+| `i` | HIV, untreated | Yes | starting treatment after 3 to 5 years on average, death |
+| `t` | HIV, on treatment | No | death |
 
-    style S fill:#3498db,color:#fff
-    style I fill:#e74c3c,color:#fff
-    style in fill:none,stroke:none
-    style out1 fill:none,stroke:none
-    style out2 fill:none,stroke:none
-```
+People on treatment do not transmit, because sustained viral suppression prevents sexual transmission ([Eisinger et al. 2019](https://doi.org/10.1001/jama.2018.21167)). We leave out interruptions in care and the higher infectiousness of the first weeks after infection.
 
-Six custom modules implement the model processes:
+### Population and network
 
-1. **Aging** (`aging`): Increments age by 1/52 years per weekly timestep and tracks mean population age.
-2. **Departures** (`dfunc`): Age-specific mortality using a three-tier rate structure. Individuals over 65 who survive are flagged as sexually inactive but remain alive for cost/QALY tracking.
-3. **Arrivals** (`afunc`): New susceptible nodes enter at age 16. Arrivals are disabled once the end horizon is reached.
-4. **Infection** (`ifunc`): SI transmission over discordant edges, with an optional transmission probability reduction when the prophylaxis intervention is active. Disabled at the end horizon.
-5. **Cost-Effectiveness** (`costeffect`): Tracks weekly population costs and QALYs by health state, applies age-based QALY decrements and time-discounting, and records both discounted and undiscounted totals.
-6. **Network Resimulation** (`resim_nets`): Uses EpiModel's built-in module. Network resimulation is disabled at the end horizon via `.control.updater.list` to accelerate computation.
+The population represents men who have sex with men in the United States, and its death rates, utilities, and other medical costs are those of all US adults. People enter at 18. One in five belongs to a higher-activity group with a mean of 1.8 ongoing partners, and the rest have a mean of 0.5. Partnerships last 6 months on average, and half of the partnership ends held by the higher-activity group are with each other. People stop forming partnerships at 65 but stay in the model, since their health and medical costs still count. A small share of infections comes from outside the modeled population, at a rate in proportion to the average number of partners in a person's activity group. One time step is one month.
+
+### Strategies
+
+| Strategy | Who is offered PrEP | Duration |
+|---|---|---|
+| No PrEP | Nobody | |
+| 3+, 2+, or 1+ partners | HIV-negative adults under 65 with at least that many partners in the last 6 months, checked every 3 months | 40 years |
+| Everyone | All HIV-negative adults under 65 | 40 years |
+| Lottery | As many people as the 3+ program has each month, in the order of a lottery drawn once | 40 years |
+| Withdrawn | The 3+ program, ended after 20 years | 20 years |
+
+Half of the population would accept PrEP if offered, close to the 48% of men who were willing to use it in a survey in Baltimore ([Fallon et al. 2017](https://doi.org/10.1007/s10461-016-1619-z)). The first year of every simulation has no PrEP, so that each strategy starts from the same population and the same partnership histories.
+
+### Horizon and perspective
+
+We take the perspective of the health care sector, including medical costs unrelated to HIV, and discount costs and QALYs at 3% a year, as the Second Panel on Cost-Effectiveness in Health and Medicine recommends ([Sanders et al. 2016](https://doi.org/10.1001/jama.2016.12195)). The Panel also recommends an analysis from the perspective of society, which we leave out. Costs are in 2019 or 2020 US dollars, not adjusted for the difference.
+
+The policy and transmission run for 40 years. Then both stop, and everyone alive is followed for another 85 years, by which time almost all of them have died, because an infection averted in year 40 still saves decades of treatment. Nobody is infected after year 40 under any strategy, so an infection averted by then counts as averted for life. That favors PrEP, and [Part 4](#part-4-the-end-of-a-program) tests how much. A dollar in year 40 counts for 31 cents.
 
 ## Setup
 
@@ -61,640 +108,1093 @@ Six custom modules implement the model processes:
 #| label: setup
 suppressMessages(library(EpiModel))
 
-set.seed(120792)
+# These are the full settings of the standalone model.R
+N <- 3000
+nsims <- 100
+ncores <- 10
+policy.years <- 40
+total.years <- 125
 
-nsims <- 5
-ncores <- 5
-nsteps <- 256
+source("module-fx.R")
 ```
-
-## Vital Dynamics Data
-
-Age-specific mortality rates use a simplified three-tier structure: a baseline annual rate of 0.02 for ages 0--84, 50x that rate for ages 85--99, and 100x for age 100+. These are converted from annual to weekly rates.
 
 ```{r}
-#| label: vital-dynamics-data
-ages <- 0:100
-dr <- 0.02
-death_rate_pp_pw <- c(dr / 52,         # <1>
-                      50 * dr / 52,
-                      100 * dr / 52)
-
-age_spans <- c(85, 15, 1)              # <2>
-dr_vec <- rep(death_rate_pp_pw, times = age_spans)
+#| label: prose-helpers
+#| include: false
+usd <- function(x, digits = 2) {
+  x <- signif(x, digits)
+  paste0(ifelse(x < 0, "-$", "$"), format(abs(x), big.mark = ",", trim = TRUE, scientific = FALSE))
+}
+pct <- function(x) paste0(round(100 * x), "%")
+# Table of prices worth paying, with 95% Monte Carlo intervals
+price_table <- function(d) {
+  knitr::kable(data.frame(d$program, d$compared.with, usd(d$price, 3),
+                          paste(usd(d$lower, 3), "to", usd(d$upper, 3))),
+               col.names = c("Program", "Compared with", "Highest price per year",
+                             "95% simulation interval"), align = "llrr")
+}
 ```
-1. Three tiers of weekly mortality: ages 0--84 (low), 85--99 (high), 100+ (very high).
-2. Expand the three rates into a 101-element vector indexed by age.
+
+## Inputs
+
+| Input | Value or range | Basis |
+|---|---|---|
+| Transmission per act, untreated partner | 0.65% to 0.85% | mean of receptive (1.38%) and insertive (0.11%) anal sex ([Patel et al. 2014](https://doi.org/10.1097/QAD.0000000000000298)) |
+| Acts per partnership | 5 a month | set so that HIV persists at a steady level |
+| Infection from outside the population, times the mean partners of the activity group | 0.3% to 0.5% a year | set so that HIV persists at a steady level |
+| PrEP effectiveness | 75% (95% interval, 39% to 90%) | rate ratio 0.25, 95% CI 0.10 to 0.61 ([O Murchu et al. 2022](https://doi.org/10.1136/bmjopen-2020-048478)) |
+| Mean time from infection to treatment | 3 to 5 years | median time to diagnosis of 3 years ([Dailey et al. 2017](https://doi.org/10.15585/mmwr.mm6647e1)) |
+| Death on treatment | 1.8 times the background rate | 6.8-year gap in life expectancy at age 21 with early treatment ([Marcus et al. 2020](https://doi.org/10.1001/jamanetworkopen.2020.7954)) |
+| Death without treatment | 3% a year added | gives the same deaths before treatment as 90% survival at 5 years and 60% at 10 ([CASCADE 2000](https://doi.org/10.1016/S0140-6736(00)02061-4)) |
+| Utility by age (0, dead; 1, full health) | 0.919 (under 25) to 0.811 (75 and over) | US EQ-5D-5L norms ([Jiang et al. 2021](https://doi.org/10.1007/s11136-020-02650-y)) |
+| Loss of utility with HIV | 0.11 (SD, 0.008) | difference of 0.11, 95% CI 0.10 to 0.13 ([Miners et al. 2014](https://doi.org/10.1016/S2352-3018(14)70018-9)) |
+| HIV treatment | $25,000 a year (SD, $3,800) | set to give a lifetime cost of about $420,000 per infection at age 35 ([Bingham et al. 2021](https://doi.org/10.1097/OLQ.0000000000001366)) |
+| Other medical care | $9,154 a year under 65; $22,356 from 65 | [CMS](https://www.cms.gov/data-research/statistics-trends-and-reports/national-health-expenditure-data/nhe-fact-sheet), 2020 |
+
+Inputs given as ranges are uncertain. Each simulation has its own set of values, so the average over simulations already averages over what is not known, and Part 5 separates that uncertainty from chance.
+
+Two totals can be checked against published estimates. An infection at age 35 has a discounted lifetime treatment cost of $422,000 in this model, against $420,285 ([Bingham et al. 2021](https://doi.org/10.1097/OLQ.0000000000001366)). It costs 5.5 discounted QALYs, against 4.45 to 7.95 depending on how early HIV is diagnosed ([Farnham et al. 2013](https://doi.org/10.1097/QAI.0b013e3182973966)).
+
+```{r}
+#| label: inputs
+#| code-fold: true
+#| code-summary: "Code for the inputs"
+# US death rates per person-year at ages 0 to 100 (same source as the
+# si-vital-dynamics example), and the chance of being alive at ages 18 to 100
+deaths.per.100k <- c(588.45, 24.8, 11.7, 14.55, 47.85, 88.2, 105.65, 127.2,
+                     154.3, 206.5, 309.3, 495.1, 736.85, 1051.15, 1483.45,
+                     2294.15, 3642.95, 6139.4, 13938.3)
+death.rates <- rep(deaths.per.100k / 1e5, times = c(1, 4, rep(5, 16), 16))
+survival <- cumprod(c(1, exp(-death.rates[19:100])))
+
+# Average utility of US adults by age: under 25, 25-34, ..., 65-74, 75 and over
+utility.age <- rep(c(0.919, 0.911, 0.841, 0.816, 0.815, 0.824, 0.811),
+                   times = c(25, 10, 10, 10, 10, 10, 26))
+
+# Average number of ongoing partners by activity group
+mean.degree <- c(lower = 0.5, higher = 1.8, retired = 0)
+
+# Uncertain inputs: one row per simulation. Each input is drawn once from each
+# of nsims equal slices of its distribution (a Latin hypercube), so that even a
+# modest number of simulations covers its whole range evenly. The effectiveness
+# of PrEP is one minus a rate ratio of 0.25 (95% CI, 0.10 to 0.61).
+set.seed(2026)
+slices <- function() (sample(nsims) - runif(nsims)) / nsims
+inputs <- data.frame(
+  sim = seq_len(nsims),
+  inf.prob = qunif(slices(), 0.0065, 0.0085),
+  outside.rate = qunif(slices(), 0.003, 0.005),
+  prep.eff = 1 - qlnorm(slices(), log(0.25), 0.46),
+  treat.delay = qunif(slices(), 3, 5),
+  treat.cost = qgamma(slices(), shape = 44, scale = 25000 / 44),
+  utility.loss = qnorm(slices(), 0.11, 0.0077)
+)
+```
+
+## Population and Network
+
+### Luck, drawn in advance
+
+Two strategies compared on different simulated people differ mostly because the people do. We therefore give each person their luck when they are created: how much hazard of death they survive (`lifespan`), how much exposure to HIV they withstand (`resistance`), how long an infection goes untreated (`delay`), and a place in the lottery. Each number is a draw from a standard distribution, and no module decides anything at random. A person is infected in the month that their exposure to date passes their resistance, which gives the same chance of infection each month as a new random draw would ([Sellke 1983](https://doi.org/10.2307/3213811)). The same person can then live through every strategy, and only their exposure differs. These are common random numbers, a standard tool in decision analysis ([Stout and Goldie 2008](https://doi.org/10.1007/s10729-008-9067-6)).
+
+```{r}
+#| label: population
+#| code-fold: true
+#| code-summary: "Code for the people and their luck"
+# Attributes of n people, including the numbers that fix their luck in advance
+draw_people <- function(n, age) {
+  data.frame(
+    age = age,
+    activity = ifelse(age >= 65, "retired",
+                      ifelse(runif(n) < 0.2, "higher", "lower")),
+    status = "s",
+    infTime = NA,
+    willing = rbinom(n, 1, 0.5),
+    lifespan = rexp(n),
+    resistance = rexp(n),
+    delay = rexp(n),
+    lottery = runif(n),
+    hazard = 0,
+    exposure = 0,
+    onPrep = 0
+  )
+}
+
+# The starting population: ages in proportion to survival, and HIV at about
+# the prevalence at which the epidemic without PrEP holds steady
+draw_population <- function(N) {
+  age <- sample(18:100, N, replace = TRUE, prob = survival) + runif(N)
+  people <- draw_people(N, age)
+  prevalence <- c(lower = 0.16, higher = 0.40, retired = 0.20)
+  hiv <- which(runif(N) < prevalence[people$activity])
+  people$status[hiv] <- ifelse(runif(length(hiv)) < 0.87, "t", "i")
+  people$infTime[hiv] <- 1
+  people
+}
+
+# People who turn 18 while transmission is being modeled. They arrive in the
+# month after their birthday.
+draw_newcomers <- function(N, months) {
+  n <- rpois(1, N / sum(survival) * months / 12)
+  cbind(at = sample(1 + seq_len(months), n, replace = TRUE),
+        draw_people(n, 18 + runif(n) / 12))
+}
+```
+
+### The death rate in `dissolution_coefs()`
+
+Partnerships end when they dissolve or when a partner dies, and `d.rate` tells `dissolution_coefs()` how much of the ending is due to death. It should be the death rate of the people who form partnerships. An average over all ages is dominated by the oldest, who form none, and it makes partnerships last too long and the mean degree too high.
+
+```{r}
+#| label: network
+# Partnerships last 6 months on average. The departure rate belongs to the
+# people who form partnerships, ages 18 to 64, weighted by how many there are
+# at each age. A plain average over ages 0 to 100 would be 9 times as high.
+d.rate <- weighted.mean(death.rates[19:65], survival[1:47]) / 12
+coef.diss <- dissolution_coefs(~offset(edges), duration = 6, d.rate = d.rate)
+
+# Half of the partnership ends held by the higher-activity group are with each
+# other. A partnership has two ends, so that is a quarter as many partnerships.
+formation <- ~edges +
+  nodefactor("activity", levels = I("higher")) +
+  nodematch("activity", diff = TRUE, levels = I("higher")) +
+  nodefactor("activity", levels = I("retired"))
+
+fit_network <- function(people) {
+  nw <- network_initialize(nrow(people))
+  for (a in names(people)) {
+    nw <- set_vertex_attribute(nw, a, people[[a]])
+  }
+  ends <- table(people$activity)[c("lower", "higher")] *
+    mean.degree[c("lower", "higher")]
+  target.stats <- round(c(sum(ends) / 2, ends[["higher"]],
+                          ends[["higher"]] / 4, 0))
+  suppressWarnings(suppressMessages(
+    netest(nw, formation, target.stats, coef.diss, verbose = FALSE)
+  ))
+}
+```
+
+```{r}
+#| label: netdx
+# Check the network on one population before running any epidemic
+set.seed(1)
+people <- draw_population(N)
+est <- fit_network(people)
+dx <- netdx(est, nsims = ifelse(N > 1000, 10, 2), nsteps = 120,
+            ncores = ncores, verbose = FALSE,
+            set.control.tergm = control.simulate.formula.tergm(
+              MCMC.burnin.min = 1e4))
+print(dx)
+```
+
+Every statistic is within 0.5% of its target. The last formation row is `NaN` because its target is zero: people over 65 form no partnerships.
+
+### Who connects the network
+
+Eligibility by partner count uses the cumulative edgelist, the record of every partnership and when it was active. The code below simulates the network alone for a year and looks at the partnerships of the last 6 months.
+
+```{r}
+#| label: fig-network
+#| results: hide
+#| code-fold: true
+#| code-summary: "Code for the partnerships and the figure"
+#| fig-width: 10
+#| fig-height: 5.4
+#| fig-cap: "Partnerships over 6 months, with the same number of PrEP places given out two ways. Violet, people on PrEP; green, people on HIV treatment, who do not transmit; red, the largest group still connected by partnerships without passing through either; gray, everyone else. The groups combine 6 months of partnerships and ignore their order, so they show connections and not how far HIV could spread in that time. Lottery places held by people outside the connected network are not drawn."
+# Everyone who was partnered over 6 months, from the cumulative edgelist of a
+# simulation with a network and nothing else
+sim.nw <- suppressMessages(netsim(
+  est, param.net(), init.net(),
+  control.net(type = NULL, nsteps = 13, resimulate.network = TRUE,
+              tergmLite = TRUE, cumulative.edgelist = TRUE,
+              truncate.el.cuml = Inf, save.cumulative.edgelist = TRUE,
+              set.control.tergm = control.simulate.formula.tergm(
+                MCMC.burnin.min = 1e4),
+              save.transmat = FALSE, verbose = FALSE)
+))
+el <- sim.nw$cumulative.edgelist$sim1
+el <- as.matrix(unique(el[is.na(el$stop) | el$stop >= 8, c("head", "tail")]))
+partners <- tabulate(el, nbins = N)
+
+# Group number of each person: people connected by any chain of partnerships
+# share a group, and a chain stops at anyone who is off
+find_groups <- function(el, off) {
+  el <- el[!off[el[, 1]] & !off[el[, 2]], , drop = FALSE]
+  group <- seq_len(N)
+  repeat {
+    low <- pmin(group[el[, 1]], group[el[, 2]])
+    new <- pmin(group, tapply(c(low, low, group), c(el, seq_len(N)), min))
+    if (all(new == group)) {
+      return(replace(group, off, NA))
+    }
+    group <- as.vector(new)
+  }
+}
+
+# The same number of PrEP places, given two ways to people who can take them.
+# People on HIV treatment do not transmit, so they also interrupt a chain.
+treated <- people$status == "t"
+can <- people$status == "s" & people$activity != "retired" &
+  people$willing == 1
+by.partners <- can & partners >= 3
+by.lottery <- seq_len(N) %in% sample(which(can), sum(by.partners))
+largest <- function(on.prep) max(table(find_groups(el, treated | on.prep)))
+connected <- c(none = largest(rep(FALSE, N)), lottery = largest(by.lottery),
+               partners = largest(by.partners))
+connected
+
+# Draw both on one layout, leaving out people with no link to the largest group
+draw_network <- function(on.prep, main) {
+  group <- find_groups(el, treated | on.prep)
+  big <- which(group == as.numeric(names(which.max(table(group)))))
+  inside <- el[, 1] %in% big & el[, 2] %in% big
+  plot(xy, type = "n", axes = FALSE, xlab = "", ylab = "", asp = 1, main = main)
+  segments(xy[el[, 1], 1], xy[el[, 1], 2], xy[el[, 2], 1], xy[el[, 2], 2],
+           col = ifelse(inside, "#e34948", "#d9e0e6"),
+           lwd = ifelse(inside, 1.1, 0.7))
+  fill <- ifelse(seq_len(N) %in% big, "#e34948", "#b3bfca")
+  fill[treated] <- "#1d9a8a"
+  fill[on.prep] <- "#6250d6"
+  points(xy, pch = 21, lwd = 0.4, col = "white", bg = fill,
+         cex = ifelse(on.prep, 1.1, 0.7))
+}
+group <- find_groups(el, rep(FALSE, N))
+shown <- which(group == as.numeric(names(which.max(table(group)))))
+xy <- matrix(NA, N, 2)
+shown.nw <- network_initialize(length(shown))
+keep <- el[, 1] %in% shown
+shown.nw <- add.edges(shown.nw, match(el[keep, 1], shown),
+                      match(el[keep, 2], shown))
+xy[shown, ] <- network.layout.fruchtermanreingold(shown.nw, NULL)
+par(mfrow = c(1, 2), mar = c(0, 0, 2, 0))
+draw_network(by.lottery, paste(sum(by.lottery), "PrEP places by lottery"))
+draw_network(by.partners, paste(sum(by.partners), "places by partner count"))
+```
+
+In the population drawn above, `r pct(mean(partners[people$activity != "retired"] >= 3))` of adults under 65 had 3 or more partners in 6 months, and `r pct(mean(partners[el[, 1]] >= 3 | partners[el[, 2]] >= 3))` of all partnerships involved at least one of them.
+
+HIV can pass along a chain of partnerships until it reaches someone on treatment or, most of the time, someone on PrEP. With treatment alone, the largest group connected by such chains has `r connected[["none"]]` people. With `r sum(by.lottery)` PrEP places given out by lottery it has `r connected[["lottery"]]`, and with the same places given to people with 3 or more partners it has `r connected[["partners"]]`. This population shows a larger contrast than most: the averages over 22 populations drawn the same way were 549, 424, and 58. PrEP is also not fully effective, so the picture is a simplification, but it shows why the same number of places can do such different work.
 
 ## Custom Modules
 
-### Cost-Effectiveness Module
+Six modules run each month: `care` (treatment), `prep`, `infect`, `age_die`, `arrive`, and `tally`. A module is a function that receives `dat`, the state of the whole simulation, changes it, and returns it. `get_attr()` and `set_attr()` are for the attributes of each person, `get_param()` is for the parameters, and `set_epi()` records a count for the month. Full code is in `module-fx.R`; the parts with the model's logic are below.
 
-Calculates population-level costs and QALYs at each timestep, applying health-state-specific rates, age-based QALY decrements, intervention costs, and standard economic discounting.
+### `prep`: eligibility from partnership history
 
-```{r}
-#| label: costeffect-module
-costeffect <- function(dat, at) {
+```r
+can <- get_attr(dat, "status") == "s" &                                     # <1>
+  get_attr(dat, "activity") != "retired" & get_attr(dat, "willing") == 1
+onPrep[!can] <- 0
 
-  cea.start <- get_param(dat, "cea.start")
-  if (at < cea.start) {
-    return(dat)                                            # <1>
-  }
+visit <- which(can & (get_attr(dat, "unique_id") + at) %% 3 == 0)           # <2>
+partners <- rep(0, length(visit))
+deg <- get_cumulative_degree(dat, visit, truncate = 5)                      # <3>
+partners[match(deg$index_pid, visit)] <- deg$degree
+onPrep[visit] <- as.numeric(partners >= get_param(dat, "prep.min"))         # <4>
+dat <- set_epi(dat, "prep", sum(onPrep))
+```
+1. **Who can take PrEP.** HIV-negative, under 65, and willing.
+2. **Visits.** Each of them is seen every 3 months, a third of them each month.
+3. **History.** `get_cumulative_degree()` counts the partnerships in the cumulative edgelist: those that are ongoing this month, and, with `truncate = 5`, those last active in the 5 months before, for a window of 6 months. `truncate.el.cuml = 5` in `control.net()` keeps ended partnerships that long and no longer. Two people who part and reunite within the 6 months count as two partnerships. In the 8 populations that we checked, this changed 1 in 40,000 decisions; `get_partners()` returns the partners themselves, for a rule that has to tell them apart.
+4. **The rule.** `prep.min` is 3, 2, 1, or 0. People who no longer meet it stop at their next visit.
 
-  active <- get_attr(dat, "active")
-  age <- get_attr(dat, "age")
-  status <- get_attr(dat, "status")
+### `infect`: exposure against resistance
 
-  sus.cost <- get_param(dat, "sus.cost")
-  inf.cost <- get_param(dat, "inf.cost")
-  sus.qaly <- get_param(dat, "sus.qaly")
-  inf.qaly <- get_param(dat, "inf.qaly")
-  age.decrement <- get_param(dat, "age.decrement")
-  disc.rate <- get_param(dat, "disc.rate")
-  inter.cost <- get_param(dat, "inter.cost", override.null.error = TRUE)
-  inter.start <- get_param(dat, "inter.start", override.null.error = TRUE)
-  end.horizon <- get_param(dat, "end.horizon", override.null.error = TRUE)
+```r
+del <- discord_edgelist(dat, at, network = 1, infstat = "i")                # <1>
+n.partners <- tabulate(del$sus, nbins = length(status))
 
-  idsSus <- which(active == 1 & status == "s")
-  idsInf <- which(active == 1 & status == "i")
+protected <- 1 - get_param(dat, "prep.eff") * onPrep                        # <2>
+acts <- n.partners * get_param(dat, "act.rate")
+hazard <- -acts * log(1 - get_param(dat, "inf.prob") * protected) +
+  outside * protected
 
-  # Clinical care costs by health state
-  pop.sus.cost <- length(idsSus) * sus.cost
-  pop.inf.cost <- length(idsInf) * inf.cost
+exposure <- exposure + hazard                                               # <3>
+new <- which(status == "s" & exposure >= get_attr(dat, "resistance"))
+```
+1. **Exposed partnerships.** `infstat = "i"` counts partners with untreated HIV only.
+2. **This month's hazard.** The chance of infection is $1 - (1 - p)^{\text{acts}}$, written as a hazard so that months and partners add up. PrEP lowers the risk of each act.
+3. **Infection.** A person is infected when their exposure to date passes their resistance.
 
-  # Intervention costs spread uniformly from start to end horizon
-  if (!is.null(inter.start) && at < end.horizon) {         # <2>
-    inter.cost <- inter.cost / (end.horizon - inter.start)
-  } else {
-    inter.cost <- 0
-  }
+### `tally`: people, not dollars
 
-  # QALYs by health state with age-based decrement, converted to weekly
-  pop.sus.qaly <- sum((age[idsSus] * age.decrement + sus.qaly) / 52,
-                      na.rm = TRUE)
-  pop.inf.qaly <- sum((age[idsInf] * age.decrement + inf.qaly) / 52,
-                      na.rm = TRUE)
-
-  pop.cost <- pop.sus.cost + pop.inf.cost + inter.cost
-  pop.qaly <- pop.sus.qaly + pop.inf.qaly
-
-  # Standard discounting: 1/(1+r)^t where t is in years
-  t <- at - cea.start
-  pop.cost.disc <- pop.cost * 1 / (1 + disc.rate) ^ (t / 52) # <3>
-  pop.qaly.disc <- pop.qaly * 1 / (1 + disc.rate) ^ (t / 52)
-
-  dat <- set_epi(dat, "cost", pop.cost)
-  dat <- set_epi(dat, "qaly", pop.qaly)
-  dat <- set_epi(dat, "cost.disc", pop.cost.disc)
-  dat <- set_epi(dat, "qaly.disc", pop.qaly.disc)
-
-  return(dat)
+```r
+for (g in 0:1) {                                                            # <1>
+  who <- alive & willing == g
+  tag <- c(".unwilling", ".willing")[g + 1]
+  dat <- set_epi(dat, paste0("alive", tag), sum(who))
+  dat <- set_epi(dat, paste0("over65", tag), sum(who & age >= 65))
+  dat <- set_epi(dat, paste0("untreated", tag), sum(who & status == "i"))
+  dat <- set_epi(dat, paste0("treated", tag), sum(who & status == "t"))
+  dat <- set_epi(dat, paste0("utility", tag), sum(utility[who]))            # <2>
 }
 ```
-1. Module skips all processing before the CEA analytic horizon begins.
-2. Intervention costs are spread uniformly across the main analytic period (from `inter.start` to `end.horizon`), then set to zero during the end horizon phase.
-3. Discounting uses the standard formula `1 / (1 + r)^t`, converting weekly timesteps to annual units by dividing by 52.
+1. **Two groups.** Counting people who would and would not take PrEP separately shows how much of the benefit is indirect.
+2. **Quality of life.** The sum of everyone's age-specific utility, from which the loss due to HIV is subtracted later.
 
-### Aging Module
+A module that multiplied these counts by prices at every step would give the same totals, but a new price would need a new simulation. Keeping prices out of the simulation makes every later question about prices free.
 
-Increments each living node's age by 1/52 years per timestep and records the population mean age as a summary statistic used by the external CEA calculation.
+## Running the Strategies
 
-```{r}
-#| label: aging-module
-aging <- function(dat, at) {
+### Module order and the end horizon
 
-  active <- get_attr(dat, "active")
-  idsActive <- which(active == 1)
-  age <- get_attr(dat, "age")
-  age[idsActive] <- age[idsActive] + 1 / 52   # <1>
-  dat <- set_attr(dat, "age", age)
-
-  dat <- set_epi(dat, "meanAge", mean(age[idsActive], na.rm = TRUE))
-
-  return(dat)
-}
-```
-1. Only living individuals (`active == 1`) age; deceased nodes retain their age at death.
-
-### Departure Module
-
-Simulates age-specific mortality and handles **sexual retirement** for individuals reaching age 65. Retired individuals remain alive (`active == 1`) and continue to accrue costs and QALYs, but are removed from the sexual network (`active.s == 0`).
+With `module.order = NULL`, custom modules run before the built-in ones, so the order should be stated whenever it matters. Here the network is updated first, then treatment and PrEP, then infection, deaths, and arrivals, and the tally comes last. In month 494, `end.horizon` removes the network, infection, and arrival modules, and the 85 years that remain take less than a tenth of the run time. The `prep` module stays, because removing a module leaves the attributes it sets as they were: without it, everyone on PrEP in year 40 would stay on PrEP, and be paid for, until they died.
 
 ```{r}
-#| label: departure-module
-dfunc <- function(dat, at) {
-
-  active <- get_attr(dat, "active")
-  active.s <- get_attr(dat, "active.s")
-  exitTime <- get_attr(dat, "exitTime")
-  age <- get_attr(dat, "age")
-
-  death.rates <- get_param(dat, "death.rates")
-
-  idsElig <- which(active == 1)
-  nElig <- length(idsElig)
-  nDeaths <- 0
-
-  if (nElig > 0) {
-    whole_ages_of_elig <- pmin(ceiling(age[idsElig]), 101)  # <1>
-    death_rates_of_elig <- death.rates[whole_ages_of_elig]
-
-    vecDeaths <- which(rbinom(nElig, 1,
-                              1 - exp(-death_rates_of_elig)) == 1)
-    idsDeaths <- idsElig[vecDeaths]
-    nDeaths <- length(idsDeaths)
-
-    if (nDeaths > 0) {
-      active.s[idsDeaths] <- 0
-      active[idsDeaths] <- 0                               # <2>
-      exitTime[idsDeaths] <- at
-    }
-
-    # Sexual retirement at age 65
-    idsRetire <- setdiff(which(age >= 65 & active.s == 1),
-                         idsDeaths)                         # <3>
-    active.s[idsRetire] <- 0
-  }
-
-  dat <- set_attr(dat, "active.s", active.s)
-  dat <- set_attr(dat, "active", active)
-  dat <- set_attr(dat, "exitTime", exitTime)
-
-  dat <- set_epi(dat, "d.flow", nDeaths)
-
-  return(dat)
-}
-```
-1. Map continuous age to the 101-element mortality rate vector. `pmin(..., 101)` caps ages above 100.
-2. Deceased nodes have both `active` and `active.s` set to 0, fully removing them from all tracking.
-3. Surviving individuals aged 65+ retire from sexual activity but remain alive for cost/QALY tracking.
-
-### Arrival Module
-
-Adds new susceptible nodes at age 16. The module is disabled once the end horizon is reached to freeze population dynamics during the residual tracking phase.
-
-```{r}
-#| label: arrival-module
-afunc <- function(dat, at) {
-
-  end.horizon <- get_param(dat, "end.horizon")
-  if (at >= end.horizon) {
-    return(dat)                                 # <1>
-  }
-
-  n <- sum(get_attr(dat, "active") == 1)
-  a.rate <- get_param(dat, "arrival.rate")
-
-  nArrivalsExp <- n * a.rate
-  nArrivals <- rpois(1, nArrivalsExp)
-
-  if (nArrivals > 0) {
-    dat <- append_core_attr(dat, at, nArrivals)
-    dat <- append_attr(dat, "status", "s", nArrivals)
-    dat <- append_attr(dat, "infTime", NA, nArrivals)
-    dat <- append_attr(dat, "age", 16, nArrivals)          # <2>
-    dat <- append_attr(dat, "active.s", 1, nArrivals)
-  }
-
-  dat <- set_epi(dat, "a.flow", nArrivals)
-
-  return(dat)
-}
-```
-1. After the end horizon, no new individuals enter --- only residual cost/QALY tracking continues.
-2. New arrivals enter at age 16 as sexually active susceptibles.
-
-### Infection Module
-
-Implements SI transmission over discordant edges. When the prophylaxis intervention is active (after `inter.start`), the per-act transmission probability is reduced by `inter.eff`. The module is disabled at the end horizon.
-
-```{r}
-#| label: infection-module
-ifunc <- function(dat, at) {
-
-  end.horizon <- get_param(dat, "end.horizon", override.null.error = TRUE)
-  if (at >= end.horizon) {
-    return(dat)
-  }
-
-  active.s <- get_attr(dat, "active.s")
-  active <- get_attr(dat, "active")
-  status <- get_attr(dat, "status")
-  infTime <- get_attr(dat, "infTime")
-  inf.prob <- get_param(dat, "inf.prob")
-  act.rate <- get_param(dat, "act.rate")
-  inter.eff <- get_param(dat, "inter.eff", override.null.error = TRUE)
-  inter.start <- get_param(dat, "inter.start", override.null.error = TRUE)
-
-  idsActive.s <- which(active.s == 1)
-  idsInf <- which(active == 1 & status == "i")
-  nActive <- sum(active == 1)
-  nElig <- length(idsInf)
-  nInf <- 0
-
-  if (nElig > 0 && nElig < nActive) {
-    del <- discord_edgelist(dat, at, network = 1)
-    if (!(is.null(del))) {
-      # Only sexually active partners can transmit
-      del <- del[which(del$sus %in% idsActive.s &
-                       del$inf %in% idsActive.s), ]        # <1>
-      del$infDur <- at - infTime[del$inf]
-      del$infDur[del$infDur == 0] <- 1
-      del$transProb <- rep(inf.prob, nrow(del))
-      if (!is.null(inter.eff) && at >= inter.start) {
-        del$transProb <- del$transProb * (1 - inter.eff)   # <2>
-      }
-      del$actRate <- rep(act.rate, nrow(del))
-      del$finalProb <- 1 - (1 - del$transProb)^del$actRate # <3>
-      transmit <- rbinom(nrow(del), 1, del$finalProb)
-      del <- del[which(transmit == 1), ]
-      idsNewInf <- unique(del$sus)
-      status <- get_attr(dat, "status")
-      status[idsNewInf] <- "i"
-      dat <- set_attr(dat, "status", status)
-      infTime[idsNewInf] <- at
-      dat <- set_attr(dat, "infTime", infTime)
-      nInf <- length(idsNewInf)
-    }
-  }
-
-  if (nInf > 0) {
-    dat <- set_transmat(dat, del, at)
-  }
-  dat <- set_epi(dat, "si.flow", nInf)
-  return(dat)
-}
-```
-1. Edges involving sexually retired individuals (`active.s == 0`) are filtered out --- they cannot transmit or acquire infection.
-2. When the prophylaxis intervention is active, per-act transmission probability is reduced by the factor `inter.eff` (e.g., 0.50 = 50% reduction).
-3. Final transmission probability accounts for multiple acts per partnership per timestep using the binomial complement formula.
-
-## Network Model
-
-The network model accounts for the mixed population of sexually active and inactive individuals. The ERGM formation model uses a `nodefactor` term for `active.s` to prevent edges from forming with sexually retired individuals.
-
-```{r}
-#| label: network-initialization
-n <- 500
-init.ages <- 16:85
-ageVec <- sample(init.ages, n, replace = TRUE)
-
-# Individuals over 65 are sexually inactive
-active.sVec <- ifelse(ageVec <= 65, 1, 0)
-n.active.s <- length(which(ageVec <= 65))
-n.inactive.s <- length(which(ageVec > 65))
-
-nw <- network_initialize(n)
-nw <- set_vertex_attribute(nw, "age", ageVec)
-nw <- set_vertex_attribute(nw, "active.s", active.sVec)
-```
-
-### Formation and Dissolution
-
-```{r}
-#| label: network-formation
-# Formation: edges + age mixing + no edges for inactive nodes
-formation <- ~edges + absdiff("age") +
-              nodefactor("active.s", levels = 1) # <1>
-
-mean_degree <- 0.8
-edges <- mean_degree * (n.active.s / 2)          # <2>
-avg.abs.age.diff <- 1.5
-absdiff <- edges * avg.abs.age.diff
-inactive.s.edges <- 0                             # <3>
-
-target.stats <- c(edges, absdiff, inactive.s.edges)
-
-coef.diss <- dissolution_coefs(~offset(edges), 60, mean(dr_vec))
-coef.diss
-```
-1. `nodefactor("active.s", levels = 1)` targets `active.s == 0` (level 1), constraining sexually inactive nodes to have zero edges.
-2. Target edge count is based on only the sexually active subpopulation, not the full network.
-3. The target for edges involving inactive individuals is zero, effectively preventing partnership formation with retired nodes.
-
-### Network Estimation and Diagnostics
-
-```{r}
-#| label: network-estimation
-est <- netest(nw, formation, target.stats, coef.diss)
-```
-
-```{r}
-#| label: fig-network-dx
-#| fig-cap: "Network diagnostic plots verifying formation targets are met, including zero edges for sexually inactive nodes."
-dx <- netdx(est,
-            nsims = nsims, ncores = ncores, nsteps = nsteps,
-            nwstats.formula = ~edges + absdiff("age") + isolates +
-              degree(0:5) + nodefactor("active.s", levels = 1))
-print(dx)
-plot(dx)
-```
-
-## Epidemic Simulation
-
-### Scenario 1: Universal Prophylaxis Intervention
-
-The intervention reduces per-act transmission probability by 50% starting at week 14, with total implementation costs of $500,000 distributed evenly across the main analytic horizon.
-
-```{r}
-#| label: sim-intervention
-end.horizon <- 52 + 14
-
-param_inter <- param.net(
-  inf.prob = 0.15,
-  death.rates = dr_vec,
-  cea.start = 14,
-  end.horizon = end.horizon,
-  arrival.rate = dr / 52,
-
-  # Intervention parameters
-  inter.eff = 0.50,          # <1>
-  inter.start = 14,
-  inter.cost = 500000,       # <2>
-
-  # Weekly clinical care costs
-  sus.cost = 150,
-  inf.cost = 300,
-
-  # Annual QALYs by health state
-  sus.qaly = 1.00,
-  inf.qaly = 0.75,
-
-  # QALY age decrement and discount rate
-  age.decrement = -0.003,
-  disc.rate = 0.03
+#| label: strategies
+# The first five form a ladder: each step offers PrEP to more people. The last
+# two change how the first step is run: the same number of places given out by
+# lottery, and the same rule withdrawn after 20 years.
+ladder <- c("No PrEP", "3+ partners", "2+ partners", "1+ partners", "Everyone")
+strategies <- data.frame(
+  strategy = c(ladder, "Lottery", "Withdrawn"),
+  prep.rule = c("none", rep("partners", 4), "lottery", "partners"),
+  prep.min = c(0, 3, 2, 1, 0, 0, 3),
+  years = c(rep(policy.years, 6), policy.years / 2)
 )
 
-init <- init.net(i.num = 50)
-
-control.updater.list <- list(
-  list(
-    at = end.horizon,
-    control = list(
-      resimulate.network = FALSE  # <3>
-    )
-  )
-)
+# Step 1 sets up the population, and steps 2 to 13 are a year without PrEP under
+# any strategy, so the policy starts at step 14. The policy and transmission run
+# for policy.years, and everyone alive is followed until total.years after the
+# start of the policy. The prep module stays in the model after end.horizon
+# because it has to take people off PrEP: removing a module leaves the
+# attributes it sets as they were.
+start <- 14
+end.horizon <- start + 12 * policy.years
+nsteps <- start + 12 * total.years - 1
 
 control <- control.net(
   type = NULL,
-  nsims = nsims,
-  ncores = ncores,
+  nsims = 1,
+  ncores = 1,
   nsteps = nsteps,
-  aging.FUN = aging,
-  departures.FUN = dfunc,
-  arrivals.FUN = afunc,
-  infection.FUN = ifunc,
-  cea.FUN = costeffect,
-  resim_nets.FUN = resim_nets,
+  care.FUN = care,
+  prep.FUN = prep,
+  infection.FUN = infect,
+  age_die.FUN = age_die,
+  arrive.FUN = arrive,
+  tally.FUN = tally,
+  module.order = c("resim_nets.FUN", "summary_nets.FUN", "care.FUN",
+                   "prep.FUN", "infection.FUN", "age_die.FUN", "arrive.FUN",
+                   "nwupdate.FUN", "tally.FUN", "prevalence.FUN"),
+  end.horizon = list(at = end.horizon,
+                     modules = c("resim_nets.FUN", "summary_nets.FUN",
+                                 "infection.FUN", "arrive.FUN")),
   resimulate.network = TRUE,
-  .control.updater.list = control.updater.list,
-  verbose = TRUE
+  tergmLite = TRUE,
+  cumulative.edgelist = TRUE,
+  truncate.el.cuml = 5,
+  set.control.tergm = control.simulate.formula.tergm(MCMC.burnin.min = 1e4),
+  save.transmat = FALSE,
+  verbose = FALSE
 )
-
-sim_inter <- netsim(est, param_inter, init, control)
-print(sim_inter)
-```
-1. 50% reduction in per-act transmission probability when the intervention is active.
-2. Total intervention cost of $500,000 is spread evenly from `inter.start` to `end.horizon`.
-3. At the end horizon, network resimulation is turned off via `.control.updater.list`, freezing the network and greatly accelerating computation during residual tracking. The leading dot is required: `control.net()` stores an argument name it does not recognize without an error, and the updater never runs. In the network statistics printed below, the formation statistics stop at the end horizon (their standard errors print as `Inf`), and the duration and dissolution statistics include the frozen steps, which pulls them further from their targets.
-
-### Scenario 2: No Intervention Baseline
-
-The same model without any prophylaxis intervention. Clinical care costs and QALYs are still tracked from `cea.start` onward.
-
-```{r}
-#| label: sim-baseline
-param_bl <- param.net(
-  inf.prob = 0.15,
-  death.rates = dr_vec,
-  end.horizon = end.horizon,
-  cea.start = 14,
-  arrival.rate = dr / 52,
-
-  sus.cost = 150,
-  inf.cost = 300,
-  sus.qaly = 1.00,
-  inf.qaly = 0.75,
-
-  age.decrement = -0.003,
-  disc.rate = 0.03
-)
-
-sim_bl <- netsim(est, param_bl, init, control)
 ```
 
-## Analysis
+### One population, seven strategies
 
-### Epidemic Dynamics
-
-```{r}
-#| label: fig-epidemic-flows
-#| fig-cap: "Departures, arrivals, and new infections per week under the prophylaxis intervention scenario."
-par(mfrow = c(1, 3), mar = c(3, 3, 2, 1), mgp = c(2, 1, 0))
-plot(sim_inter, y = "d.flow", mean.smooth = TRUE, qnts = 1,
-     main = "Departures")
-plot(sim_inter, y = "a.flow", mean.smooth = TRUE, qnts = 1,
-     main = "Arrivals")
-plot(sim_inter, y = "si.flow", mean.smooth = TRUE, qnts = 1,
-     main = "Infections")
-```
-
-### Costs and QALYs Over Time
+Each simulation draws a population and a set of inputs, fits the network, and runs that population through all seven strategies from the same random seed. Until the first death that differs between two strategies, their networks are identical.
 
 ```{r}
-#| label: fig-cost-qaly
-#| fig-cap: "Weekly population costs and QALYs, both undiscounted and discounted, under the prophylaxis intervention. Discounting reduces the present value of future outcomes."
-par(mfrow = c(2, 2), mar = c(3, 3, 2, 1), mgp = c(2, 1, 0))
-plot(sim_inter, y = "cost", mean.smooth = TRUE, qnts = 1,
-     main = "Costs (undiscounted)")
-plot(sim_inter, y = "qaly", mean.smooth = TRUE, qnts = 1,
-     main = "QALYs (undiscounted)")
-plot(sim_inter, y = "cost.disc", mean.smooth = TRUE, qnts = 1,
-     main = "Costs (discounted)")
-plot(sim_inter, y = "qaly.disc", mean.smooth = TRUE, qnts = 1,
-     main = "QALYs (discounted)")
-```
-
-## Cost-Effectiveness Analysis
-
-This section requires the `dampack` package, which provides functions for computing and visualizing ICERs.
-
-```{r}
-#| label: load-dampack
-library(dampack)
-```
-
-### Approach 1: Built-in Module Output
-
-The `costeffect` module tracked discounted costs and QALYs at each timestep. Summing these across the full simulation gives cumulative outcomes per strategy.
-
-```{r}
-#| label: cea-approach1
-cost_bl <- as.data.frame(sim_bl, out = "mean")$cost.disc
-qaly_bl <- as.data.frame(sim_bl, out = "mean")$qaly.disc
-cost_inter <- as.data.frame(sim_inter, out = "mean")$cost.disc
-qaly_inter <- as.data.frame(sim_inter, out = "mean")$qaly.disc
-
-cost <- c(sum(cost_bl, na.rm = TRUE),
-          sum(cost_inter, na.rm = TRUE))
-effect <- c(sum(qaly_bl, na.rm = TRUE),
-            sum(qaly_inter, na.rm = TRUE))
-strategies <- c("No Intervention", "Universal Prophylaxis")
-
-icer_internal <- calculate_icers(cost = cost,
-                                 effect = effect,
-                                 strategies = strategies)
-icer_internal
-```
-
-```{r}
-#| label: fig-icer-internal
-#| fig-cap: "Cost-effectiveness plane showing the two strategies and the ICER frontier computed from the built-in module output."
-plot(icer_internal)
-```
-
-### Approach 2: Post-hoc Reconstruction
-
-The same CEA calculation performed externally using compartment counts (`s.num`, `i.num`) extracted from simulation output. This demonstrates that a custom module is not strictly necessary --- useful when adding CEA to an existing model without modifying modules.
-
-All CEA parameters and the run horizon are read directly from the `sim` object so the two approaches cannot silently diverge if the simulation parameters change. Results should match Approach 1 exactly.
-
-```{r}
-#| label: cea-approach2
-calc_outcomes <- function(sim, intervention) {
-
-  # CEA parameters: pulled from the simulation's stored param list so they
-  # are identical to what the costeffect module used.
-  p <- sim$param
-  end.horizon   <- p$end.horizon
-  sus.cost      <- p$sus.cost
-  inf.cost      <- p$inf.cost
-  sus.qaly      <- p$sus.qaly
-  inf.qaly      <- p$inf.qaly
-  age.decrement <- p$age.decrement
-  disc.rate     <- p$disc.rate
-  cea.start     <- p$cea.start
-  inter.cost    <- if (intervention) p$inter.cost else 0
-
-  # Derive nsteps from the simulation output rather than hard-coding it
-  nsteps <- max(as.data.frame(sim)$time, na.rm = TRUE)
-
-  # Extract compartment counts and multiply by per-person rates
-  pop.sus.cost <- unstack(as.data.frame(sim),
-                          s.num ~ sim)[(cea.start:nsteps) - 1, ] * sus.cost
-  pop.inf.cost <- unstack(as.data.frame(sim),
-                          i.num ~ sim)[(cea.start:nsteps) - 1, ] * inf.cost
-  pop.sus.qaly <- unstack(as.data.frame(sim),
-                          s.num ~ sim)[(cea.start:nsteps) - 1, ] * sus.qaly
-  pop.inf.qaly <- unstack(as.data.frame(sim),
-                          i.num ~ sim)[(cea.start:nsteps) - 1, ] * inf.qaly
-
-  # Mean age and population size for age-dependent QALY decrement
-  meanAge <- unstack(as.data.frame(sim),
-                     meanAge ~ sim)[(cea.start:nsteps), ]
-  pop.num <- unstack(as.data.frame(sim),
-                     num ~ sim)[(cea.start:nsteps) - 1, ]
-
-  # Intervention cost spread evenly across analytic horizon
-  if (intervention == TRUE) {
-    inter.cost.vec <- c(rep(inter.cost / (end.horizon - cea.start),
-                            end.horizon - cea.start),
-                        rep(0, nsteps - end.horizon + 1))
-  } else {
-    inter.cost.vec <- rep(0, nsteps - cea.start + 1)
-  }
-
-  # Combine age decrement, health-state QALYs, and costs
-  pop.qaly <- ((meanAge * pop.num * age.decrement) +
-                 pop.sus.qaly + pop.inf.qaly) / 52
-  pop.cost <- (pop.sus.cost + pop.inf.cost + inter.cost.vec)
-
-  # Discount using standard formula
-  pop.cost.disc <- pop.cost * 1 / (1 + disc.rate) ^ (0:(nsteps - cea.start) / 52)
-  pop.qaly.disc <- pop.qaly * 1 / (1 + disc.rate) ^ (0:(nsteps - cea.start) / 52)
-
-  cuml.qaly.disc <- mean(colSums(pop.qaly.disc, na.rm = TRUE))
-  cuml.cost.disc <- mean(colSums(pop.cost.disc, na.rm = TRUE))
-
-  return(list(cuml.qaly.disc = cuml.qaly.disc,
-              cuml.cost.disc = cuml.cost.disc))
+#| label: run
+# One strategy in one population. Every strategy starts from the same seed.
+run_strategy <- function(est, newcomers, x, s, places = 0) {
+  param <- param.net(
+    inf.prob = x$inf.prob,
+    act.rate = 5,
+    outside.rate = x$outside.rate,
+    mean.degree = mean.degree,
+    treat.delay = x$treat.delay,
+    prep.eff = x$prep.eff,
+    prep.rule = s$prep.rule,
+    prep.min = s$prep.min,
+    prep.places = places,
+    prep.start = start,
+    prep.end = start + 12 * s$years - 1,
+    death.rates = death.rates,
+    death.rr.treated = 1.8,
+    death.untreated = 0.03,
+    utility.age = utility.age,
+    newcomers = newcomers
+  )
+  set.seed(x$sim)
+  sim <- suppressMessages(netsim(est, param, init.net(), control))
+  as.data.frame(sim)
 }
+
+# Add up the months of each year: events, and person-years in each state
+by_year <- function(d) {
+  d <- d[d$time > 1, setdiff(names(d), c("sim", "s.num", "i.num", "num"))]
+  year <- (d$time - start) %/% 12 + 1
+  out <- rowsum(as.matrix(d[names(d) != "time"]), year, na.rm = TRUE)
+  events <- grepl("flow", colnames(out))
+  out[, !events] <- out[, !events] / 12
+  data.frame(year = as.numeric(rownames(out)), out, row.names = NULL)
+}
+
+# One simulation: one population and one draw of the uncertain inputs, taken
+# through all seven strategies
+one_simulation <- function(i) {
+  x <- inputs[i, ]
+  set.seed(1e4 + x$sim)
+  est <- fit_network(draw_population(N))
+  newcomers <- draw_newcomers(N, end.horizon - 2)
+  places <- 0
+  out <- vector("list", nrow(strategies))
+  for (j in seq_len(nrow(strategies))) {
+    s <- strategies[j, ]
+    d <- run_strategy(est, newcomers, x, s, places)
+    if (s$strategy == "3+ partners") {
+      places <- ifelse(is.na(d$prep), 0, d$prep)
+    }
+    out[[j]] <- cbind(strategy = s$strategy, sim = x$sim, by_year(d))
+  }
+  do.call(rbind, out)
+}
+
+future::plan("multisession", workers = ncores)
+runs <- future.apply::future_lapply(seq_len(nsims), one_simulation,
+                                    future.seed = TRUE)
+future::plan("sequential")
+runs <- do.call(rbind, runs)
+runs$strategy <- factor(runs$strategy, strategies$strategy)
+# To try other prices in a later session, save the runs and the inputs:
+# saveRDS(list(runs = runs, inputs = inputs), "x.rds")
+```
+
+## Part 1: The Epidemics
+
+```{r}
+#| label: epidemics
+#| results: hide
+colors <- c("No PrEP" = "#7f8e9c", "3+ partners" = "#35248a",
+            "2+ partners" = "#6250d6", "1+ partners" = "#9388e6",
+            "Everyone" = "#bfb8f2", "Lottery" = "#eda100",
+            "Withdrawn" = "#e34948")
+policy <- runs[runs$year >= 1, ]
+on <- policy[policy$year <= policy.years, ]
+
+# Epidemic without PrEP, among adults under 65: new infections per 100
+# person-years at risk, and the percent living with HIV
+base <- on[on$strategy == "No PrEP", ]
+epidemic <- data.frame(
+  years = c("1 to 10", "11 to 20", "21 to 30", "31 to 40"),
+  t(sapply(0:3, function(k) {
+    d <- base[ceiling(base$year / (policy.years / 4)) == k + 1, ]
+    c(incidence = 100 * sum(d$si.flow.under65) / sum(d$at.risk),
+      prevalence = 100 * sum(d$under65.hiv) / sum(d$under65.hiv + d$at.risk))
+  }))
+)
+epidemic
+
+# The network inside the simulations: mean degree against its targets
+degree <- aggregate(cbind(degree.lower, degree.higher) ~ strategy, on, mean)
+degree
 ```
 
 ```{r}
-#| label: cea-approach2-icer
-cost <- c(calc_outcomes(sim = sim_bl, intervention = FALSE)$cuml.cost.disc,
-          calc_outcomes(sim = sim_inter, intervention = TRUE)$cuml.cost.disc)
-effect <- c(calc_outcomes(sim = sim_bl, intervention = FALSE)$cuml.qaly.disc,
-            calc_outcomes(sim = sim_inter, intervention = TRUE)$cuml.qaly.disc)
-strategies <- c("No Intervention", "Universal Prophylaxis")
-
-icer_external <- calculate_icers(cost = cost,
-                                 effect = effect,
-                                 strategies = strategies)
-icer_external
+#| label: tbl-epidemic
+#| echo: false
+#| tbl-cap: "The epidemic without PrEP among adults under 65, averaged over 100 simulations."
+knitr::kable(epidemic, digits = c(0, 2, 1), col.names = c(
+  "Years", "New infections per 100 person-years", "Living with HIV (%)"))
 ```
 
-## Parameters
+Without PrEP the epidemic is steady (@tbl-epidemic). Incidence stays between `r round(min(epidemic$incidence), 2)` and `r round(max(epidemic$incidence), 2)` infections per 100 person-years over the 40 years, a little below the 1.54 that [Neilan et al. (2022)](https://doi.org/10.7326/M21-1548) used for US men and transgender women at high risk, and `r round(min(epidemic$prevalence))`% to `r round(max(epidemic$prevalence))`% of adults under 65 live with HIV. The mean degree inside the simulations is `r sprintf("%.2f", mean(degree$degree.lower))` and `r sprintf("%.2f", mean(degree$degree.higher))`, against targets of 0.50 and 1.80. This check matters because `netdx()` simulates a closed population and cannot show an error in `d.rate`.
 
-### Transmission
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `inf.prob` | Per-act transmission probability | 0.15 |
-| `act.rate` | Acts per partnership per week (built-in default) | 1 |
-
-### Vital Dynamics
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `death.rates` | Age-specific weekly mortality rates (101-element vector) | Three-tier structure (see above) |
-| `arrival.rate` | Per-capita weekly birth rate | `dr / 52` |
-
-### Cost-Effectiveness
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `cea.start` | Timestep when cost/QALY tracking begins | 14 |
-| `end.horizon` | Timestep when main analytic horizon ends | 66 (52 + 14) |
-| `disc.rate` | Annual discount rate for costs and QALYs | 0.03 (3%) |
-| `sus.cost` | Weekly clinical care cost per susceptible individual ($) | 150 |
-| `inf.cost` | Weekly clinical care cost per infected individual ($) | 300 |
-| `sus.qaly` | Annual QALYs accrued by a susceptible individual | 1.00 |
-| `inf.qaly` | Annual QALYs accrued by an infected individual | 0.75 |
-| `age.decrement` | Annual QALY reduction per year of age | -0.003 |
-
-### Intervention
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `inter.eff` | Proportional reduction in transmission probability | 0.50 (50%) |
-| `inter.start` | Timestep when intervention begins | 14 |
-| `inter.cost` | Total intervention cost ($) over the analytic horizon | 500,000 |
-
-### Network
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| Population size | Number of nodes | 500 |
-| Mean degree | Average concurrent partnerships per sexually active node | 0.8 |
-| Age assortativity | Mean absolute age difference within partnerships | 1.5 years |
-| Partnership duration | Mean edge duration (weeks) | 60 (~1.2 years) |
-| Sexual retirement age | Age at which nodes leave the sexual network | 65 |
-
-## Module Execution Order
-
-```
-aging -> departures (dfunc) -> arrivals (afunc) -> resim_nets -> infection (ifunc) -> costeffect
+```{r}
+#| label: fig-epidemics
+#| code-fold: true
+#| code-summary: "Code for the figure"
+#| fig-width: 9
+#| fig-height: 4.6
+#| fig-cap: "People on PrEP and new HIV infections by year, averaged over 100 simulations, in a population of about 3,000."
+# Infections and people on PrEP by year, averaged over simulations
+by.strategy <- function(v) tapply(policy[[v]], policy[c("year", "strategy")], mean)
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1), mgp = c(2.4, 0.8, 0), las = 1)
+matplot(by.strategy("prep")[seq_len(policy.years), ladder], type = "l", lty = 1,
+        lwd = 2.5, col = colors[ladder], xlab = "Year of the policy",
+        ylab = "People on PrEP", main = "PrEP", bty = "l")
+smooth <- function(m, k = min(5, policy.years)) {
+  apply(m, 2, function(x) stats::filter(x, rep(1 / k, k)))
+}
+new.hiv <- smooth(by.strategy("si.flow")[seq_len(policy.years), ladder])
+matplot(new.hiv, ylim = c(0, max(new.hiv, na.rm = TRUE)), type = "l",
+        lty = 1, lwd = 2.5, col = colors[ladder],
+        xlab = "Year of the policy", ylab = "New infections per year",
+        main = "HIV infections (5-year average)", bty = "l")
+legend("bottomleft", ladder, col = colors[ladder], lwd = 2.5, bty = "n",
+       cex = 0.8)
 ```
 
-Aging runs first so mortality rates and QALY decrements reflect updated ages. Departures follow to remove and retire individuals. Arrivals replace departed nodes with new susceptibles. The network is then resimulated to reflect demographic changes. Infection runs on the updated network. Finally, the cost-effectiveness module tallies costs and QALYs for all living individuals after all state transitions are complete.
+Adding people with 2 partners more than doubles the number on PrEP, but it averts fewer additional infections than the first program did. Each later step averts fewer again.
+
+## Part 2: The Value of Each Program
+
+A step up in eligibility adds QALYs, lowers the cost of HIV treatment, and adds years of PrEP. We value a QALY at $100,000, near an estimate of $104,000 for the United States (95% interval, $51,000 to $209,000; [Vanness et al. 2021](https://doi.org/10.7326/M20-1392)). The highest price worth paying for a year of PrEP is then
+
+$$\text{price} = \frac{\$100{,}000 \times \text{QALYs added} + \text{other medical costs saved}}{\text{years of PrEP added}}$$
+
+with everything discounted. @tbl-first works out the first step. This is a ceiling: at a lower price the step gains more than it costs, and at exactly this price it gains nothing on balance, because its incremental cost-effectiveness ratio (ICER), the added cost divided by the added QALYs, is $100,000 per QALY. The price covers the drug and about $430 a year of visits and tests ([Neilan et al. 2022](https://doi.org/10.7326/M21-1548)).
+
+```{r}
+#| label: prices
+#| results: hide
+prep.price <- c(generic = 790, branded = 17230)
+care.cost <- c(under65 = 9154, over65 = 22356)
+wtp <- 1e5
+discount <- 0.03
+
+# Discounted person-years in each state, per strategy and simulation. All of
+# the PrEP is counted, whoever the infections and QALYs are counted for.
+count_up <- function(d, rate = discount, who = c("willing", "unwilling")) {
+  w <- (1 + rate)^-(d$year - 0.5)
+  pick <- function(v) rowSums(d[paste(v, who, sep = ".")])
+  counts <- data.frame(
+    prep = d$prep * w,
+    treated = pick("treated") * w,
+    untreated = pick("untreated") * w,
+    over65 = pick("over65") * w,
+    under65 = (pick("alive") - pick("over65")) * w,
+    utility = pick("utility") * w,
+    infections = pick("si.flow"),
+    unwilling = d$si.flow.unwilling
+  )
+  out <- aggregate(counts, d[c("sim", "strategy")], sum)
+  out[order(out$strategy, out$sim), ]
+}
+
+# QALYs, and every cost except PrEP. Then the value of the outcomes: QALYs at
+# the willingness to pay, less those costs. PrEP is the one price left out.
+put_prices <- function(counts, x = inputs, threshold = wtp) {
+  i <- match(counts$sim, x$sim)
+  hiv <- counts$treated + counts$untreated
+  counts$qaly <- counts$utility - x$utility.loss[i] * hiv
+  counts$other <- counts$treated * x$treat.cost[i] +
+    counts$under65 * care.cost[["under65"]] +
+    counts$over65 * care.cost[["over65"]]
+  counts$value <- threshold * counts$qaly - counts$other
+  counts
+}
+totals <- put_prices(count_up(policy))
+
+# The highest price worth paying for a year of PrEP: the value a larger
+# program adds, divided by the person-years of PrEP it adds. The interval is
+# for simulation error, from the paired differences between strategies. It is a
+# little too wide, because the inputs are spread evenly and not at random.
+top_price <- function(more, less, d = totals) {
+  a <- d[d$strategy == more, ]
+  b <- d[d$strategy == less, ]
+  dv <- a$value - b$value
+  dp <- a$prep - b$prep
+  price <- mean(dv) / mean(dp)
+  se <- sd(dv - price * dp) / sqrt(length(dv)) / mean(dp)
+  data.frame(program = more, compared.with = less, price = price,
+             lower = price - 1.96 * se, upper = price + 1.96 * se)
+}
+steps <- do.call(rbind, unname(Map(top_price, ladder[-1], ladder[-5])))
+steps
+
+# The first step worked out, from the averages over simulations
+means <- aggregate(cbind(infections, unwilling, prep, qaly, other, value) ~
+                     strategy, totals, mean)
+rownames(means) <- means$strategy
+first <- means["3+ partners", -1] - means["No PrEP", -1]
+(wtp * first$qaly - first$other) / first$prep
+
+# What the shared luck is worth: how many times as many simulations unrelated
+# populations would need for the same precision on each step
+value <- tapply(totals$value, totals[c("sim", "strategy")], sum)
+on.prep <- tapply(totals$prep, totals[c("sim", "strategy")], sum)
+extra.sims <- sapply(1:4, function(k) {
+  net <- value - steps$price[k] * on.prep
+  (var(net[, k]) + var(net[, k + 1])) / var(net[, k + 1] - net[, k])
+})
+extra.sims
+```
+
+```{r}
+#| label: tbl-first
+#| echo: false
+#| tbl-cap: "The first step, from no PrEP to PrEP for people with 3 or more partners. Discounted totals for a population of 3,000, averaged over 100 simulations and rounded separately."
+m <- function(x) paste0("$", format(round(x / 1e6, 1), nsmall = 1), " million")
+n <- function(x) format(round(x), big.mark = ",")
+knitr::kable(data.frame(
+  c("Value of the QALYs added", "Other medical costs saved", "Total value of the step",
+    "Highest price worth paying for a year of PrEP"),
+  c(paste(n(first$qaly), "QALYs × $100,000"), "less HIV treatment, more years of other care",
+    "sum of the two rows above",
+    paste(m(first$value), "/", n(first$prep), "years of PrEP added")),
+  c(m(wtp * first$qaly), m(-first$other), m(first$value),
+    usd(first$value / first$prep, 3))
+), col.names = c("", "Calculation", "Result"), align = "llr")
+```
+
+```{r}
+#| label: tbl-steps
+#| echo: false
+#| tbl-cap: "Highest price worth paying for a year of PrEP, valuing a QALY at $100,000."
+price_table(steps)
+```
+
+```{r}
+#| label: fig-steps
+#| code-fold: true
+#| code-summary: "Code for the figure"
+#| fig-width: 8.5
+#| fig-height: 5
+#| fig-cap: "The highest price worth paying for a year of PrEP, for each step up in eligibility, valuing a QALY at $100,000. Vertical lines are 95% simulation intervals, which narrow as simulations are added; uncertainty about the inputs is in Part 5. The price axis is logarithmic."
+users <- tapply(on$prep, on$strategy, mean)
+plot_steps <- function(steps, users) {
+  lim <- c(300, 1.5e5)
+  par(mfrow = c(1, 1), mar = c(4.2, 5.2, 1, 1), mgp = c(3.8, 0.7, 0), las = 1)
+  plot(NA, xlim = c(0, max(users) * 1.02), ylim = lim, log = "y", bty = "n",
+       xaxs = "i", yaxs = "i", yaxt = "n", xlab = "",
+       ylab = "Price per person-year on PrEP")
+  title(xlab = paste("People on PrEP, in a population of",
+                     format(N, big.mark = ",")), mgp = c(2.4, 1, 0))
+  ticks <- c(300, 1000, 3000, 10000, 30000, 1e5)
+  axis(2, ticks, paste0("$", format(ticks, big.mark = ",", trim = TRUE,
+                               scientific = FALSE)),
+       lwd = 0)
+  abline(h = ticks, col = "#e7ecf0")
+  for (k in seq_len(nrow(steps))) {
+    x <- users[ladder[k + 0:1]]
+    top <- max(steps$price[k], lim[1])
+    rect(x[1], lim[1], x[2], top, col = colors[ladder[k + 1]],
+         border = "white", lwd = 2)
+    segments(mean(x), max(steps$lower[k], lim[1]), y1 = steps$upper[k],
+             lwd = 1.5)
+    text(mean(x), max(steps$upper[k], lim[1]) * 1.25, cex = 0.85,
+         paste0(ladder[k + 1], "\n$",
+                format(round(steps$price[k], -2), big.mark = ",")), adj = c(0.5, 0))
+  }
+  abline(h = prep.price, col = "#e34948", lwd = 2, lty = c(2, 1))
+  text(max(users), prep.price, adj = c(1, -0.5), col = "#e34948", cex = 0.85,
+       paste0(c("Generic: $", "Branded: $"), format(prep.price, big.mark = ",", trim = TRUE)))
+}
+plot_steps(steps, users)
+```
+
+At the generic price every step is worth buying, and at the branded price only the first is (@tbl-steps). The intervals are narrow because the strategies share their inputs, their people, and their luck. If each strategy had its own, the same precision would take `r round(min(extra.sims))` to `r round(max(extra.sims))` times as many simulations, depending on the step.
+
+### The standard table
+
+The usual report of a cost-effectiveness analysis fixes the price and lists the ICERs. The `dampack` package computes them. It marks a program `D`, for dominated, when another program costs less and gains more.
+
+```{r}
+#| label: icers
+#| results: hide
+# dampack is optional: install.packages("dampack")
+compared <- means[c(ladder, "Lottery"), ]
+if (requireNamespace("dampack", quietly = TRUE)) {
+  frontier <- lapply(prep.price, function(price) {
+    dampack::calculate_icers(cost = compared$other + price * compared$prep,
+                             effect = compared$qaly,
+                             strategies = rownames(compared))
+  })
+  print(frontier)
+} else {
+  message("Install the dampack package to print the ICER tables.")
+}
+
+# PrEP for everyone at the generic price, compared with no PrEP, if the analysis
+# stopped counting at the end of each year. The spending comes first, and the
+# savings on treatment and the QALYs come later.
+stop.at <- t(sapply(seq_len(policy.years), function(y) {
+  d <- put_prices(count_up(policy[policy$year <= y, ]))
+  d$cost <- d$other + prep.price[["generic"]] * d$prep
+  m <- aggregate(cbind(cost, qaly) ~ strategy, d, mean)
+  unlist(m[m$strategy == "Everyone", -1] - m[m$strategy == "No PrEP", -1])
+}))
+which(stop.at[, "cost"] < 0)[1]
+stop.at[min(10, policy.years), "cost"] / stop.at[min(10, policy.years), "qaly"]
+```
+
+```{r}
+#| label: tbl-icers
+#| echo: false
+#| tbl-cap: "Cost-effectiveness at the two prices. Costs are in millions of dollars, and costs and QALYs are discounted. Programs marked D are dominated. Totals are for 3,000 adults and the people who turn 18 over 40 years, followed for life."
+#| tbl-subcap:
+#|   - "Generic PrEP, $790 a year"
+#|   - "Branded PrEP, $17,230 a year"
+#| layout-nrow: 2
+icer_table <- function(f) {
+  dash <- function(x, y) ifelse(is.na(x), "", y)
+  knitr::kable(data.frame(
+    f$Strategy, format(round(f$Cost / 1e6, 1), nsmall = 1, big.mark = ","),
+    format(round(f$Effect), big.mark = ","),
+    dash(f$Inc_Cost, format(round(f$Inc_Cost / 1e6, 1), nsmall = 1)),
+    dash(f$Inc_Effect, format(round(f$Inc_Effect))),
+    dash(f$ICER, usd(f$ICER, 3)), ifelse(f$Status == "ND", "", f$Status)
+  ), col.names = c("Program", "Cost ($ million)", "QALYs", "Added cost ($ million)",
+                   "Added QALYs", "ICER ($ per QALY)", "Status"), align = "lrrrrrl")
+}
+icer_table(frontier$generic)
+icer_table(frontier$branded)
+```
+
+At the generic price, each larger program gains more and costs less than the one before it, although the last of these savings, $`r round((means["1+ partners", "other"] - means["Everyone", "other"] + prep.price[["generic"]] * (means["1+ partners", "prep"] - means["Everyone", "prep"])) / 1e6, 1)` million, is within simulation error. Offering PrEP to everyone costs $`r round((means["No PrEP", "other"] - means["Everyone", "other"] - prep.price[["generic"]] * means["Everyone", "prep"]) / 1e6)` million less than no PrEP. At the branded price, the first program costs `r usd(frontier$branded$ICER[2], 3)` per QALY gained, and the step to 2 or more partners costs `r usd(frontier$branded$ICER[3], 3)` per QALY, which is more than $100,000.
+
+The horizon matters for these results. The spending on PrEP comes first, and the savings on treatment come later: with PrEP for everyone at the generic price, total spending stays above that without PrEP until year `r which(stop.at[, "cost"] < 0)[1]`. An analysis that stopped counting after 10 years would report `r usd(stop.at[10, "cost"] / stop.at[10, "qaly"])` per QALY and no savings. The 10-year analysis of [Neilan et al. (2022)](https://doi.org/10.7326/M21-1548) reported $43,000 per QALY for generic PrEP in a population with a similar incidence, counting only the first generation of averted transmissions.
+
+These tables and @fig-steps contain the same information: a step is worth buying when it costs less and gains more, or when its ICER is below the value of a QALY. Judging one step at a time is correct only when each step is worth less than the one before it, as here. If a later step were worth more, the two would be bought together or not at all, and the interactive chart would merge them.
+
+## Part 3: Direct and Indirect Benefits
+
+```{r}
+#| label: benefits
+#| results: hide
+# Infections averted among people who would and would not take PrEP
+averted <- data.frame(
+  program = rownames(means)[-1],
+  total = means["No PrEP", "infections"] - means$infections[-1],
+  unwilling = means["No PrEP", "unwilling"] - means$unwilling[-1]
+)
+averted$willing <- averted$total - averted$unwilling
+averted$share.unwilling <- averted$unwilling / averted$total
+averted
+
+# The same steps when only people willing to take PrEP are counted
+totals.willing <- put_prices(count_up(policy, who = "willing"))
+steps.willing <- do.call(rbind, unname(
+  Map(top_price, ladder[-1], ladder[-5], MoreArgs = list(d = totals.willing))
+))
+steps.willing
+
+# The same number of places, by partner count and by lottery
+places <- rbind(top_price("3+ partners", "No PrEP"),
+                top_price("Lottery", "No PrEP"))
+places
+```
+
+```{r}
+#| label: tbl-averted
+#| echo: false
+#| tbl-cap: "Infections averted over 40 years, by whether the person who avoided infection would accept PrEP. Averages over 100 simulations."
+knitr::kable(data.frame(averted$program, averted$total, averted$willing,
+                        averted$unwilling, pct(averted$share.unwilling)),
+             digits = 0, align = "lrrrr",
+             col.names = c("Program", "Infections averted", "Willing to take PrEP",
+                           "Unwilling", "Share among the unwilling"))
+```
+
+People unwilling to take PrEP are never on it, so any infection averted among them is an indirect effect of someone else's PrEP. They account for `r pct(averted$share.unwilling[1])` of the infections averted by the first program (@tbl-averted). This is the smallest that the indirect share could be, because willing people also gain from the PrEP of others. An analysis that counted only the people willing to take PrEP would value the first step at `r usd(steps.willing$price[1], 3)` instead of `r usd(steps$price[1], 3)`, and at $35,000 a year, for example, it would reject a program worth buying. The buttons under the sliders at the top of the page make the same comparison.
+
+The lottery uses as many PrEP places as the first program, every month, among the same willing adults. It averts `r round(averted$total[averted$program == "Lottery"])` infections instead of `r round(averted$total[1])`, and a year of PrEP is worth `r usd(places$price[2], 3)` instead of `r usd(places$price[1], 3)`. Only the people who hold the places differ, so the difference is the value of asking each person how many partners they had, before the cost of asking and if the answers are accurate.
+
+## Part 4: The End of a Program
+
+```{r}
+#| label: fig-withdrawn
+#| code-fold: true
+#| code-summary: "Code for the figure and the price"
+#| results: hide
+#| fig-width: 7.5
+#| fig-height: 4.4
+#| fig-cap: "Infections averted to date by the program for people with 3 or more partners, when it runs for all 40 years and when it ends after 20. Averages over 100 simulations."
+# The same rule, kept or withdrawn after half of the policy period:
+# infections averted by the end of each year
+cumulative <- apply(by.strategy("si.flow")[seq_len(policy.years), ], 2, cumsum)
+gain <- cumulative[, "No PrEP"] - cumulative[, c("3+ partners", "Withdrawn")]
+par(mfrow = c(1, 1), mar = c(4, 4.5, 1, 1), mgp = c(2.6, 0.7, 0), las = 1)
+matplot(gain, type = "l", lty = 1, lwd = 2.5, bty = "l",
+        col = colors[c("3+ partners", "Withdrawn")],
+        xlab = "Year of the policy", ylab = "Infections averted to date")
+abline(v = policy.years / 2, lty = 3)
+legend("topleft", c("Runs throughout", "Ends halfway"), lwd = 2.5, bty = "n",
+       col = colors[c("3+ partners", "Withdrawn")])
+gain[policy.years * c(0.5, 1), ]
+
+# What a year of PrEP is worth in the program that ends
+withdrawn <- rbind(top_price("3+ partners", "No PrEP"),
+                   top_price("Withdrawn", "No PrEP"))
+withdrawn
+```
+
+By year 20 the program has averted `r round(gain["20", "Withdrawn"])` infections. If it ends then, the total falls to `r round(gain["40", "Withdrawn"])` by year 40. People who avoided infection while the program ran are still at risk after it ends, and the epidemic recovers. An analysis that ended with the program would count every one of those infections as averted for life. This is the reason to keep transmission running after an intervention stops, and to be explicit about when and why it is switched off.
+
+The price falls less than the benefit, because a program that ends also stops paying for PrEP. A year of PrEP is worth `r usd(withdrawn$price[2], 3)` in the program that ends after 20 years, and `r usd(withdrawn$price[1], 3)` in the one that runs for 40.
+
+In the main analysis PrEP and transmission stop together in year 40, so the choice of year matters too. We checked it in 20 of the 100 populations, in runs that are not shown. Continuing the program and transmission for 60 years instead of 40 changed each of the four prices by 4% or less. Ending PrEP in year 40 and letting HIV spread for another 30 years lowered the first price by 13% (95% simulation interval, 9% to 18%), and changes in the other three could not be told from chance. The prices on this page are therefore close to those of a program that continues, and too high for one that ends while HIV still spreads.
+
+## Part 5: Uncertainty
+
+Two things vary between simulations: the inputs, which stand for what is not known, and chance. More simulations remove chance from an average, but only better evidence narrows the inputs. Counting how often each program comes out ahead in single simulations would mix the two and overstate the uncertainty. We therefore fit a regression of each step's counts on the inputs. For any set of inputs, the regression predicts the average result over many simulations with those inputs, and the scatter around the prediction is chance ([Strong et al. 2014](https://doi.org/10.1177/0272989X13505910)). The results below use the predictions.
+
+```{r}
+#| label: fig-uncertainty
+#| results: hide
+#| code-fold: true
+#| code-summary: "Code for the regression and the figure"
+#| fig-width: 8.5
+#| fig-height: 4.6
+#| fig-cap: "Share of the 100 sets of inputs for which each program is the best buy, by the price of PrEP. Red lines mark the generic (dashed) and branded (solid) prices."
+# Two different things vary between simulations: the inputs and luck. More
+# simulations remove the effect of luck on an average, and only better evidence
+# narrows the inputs. A regression of the counts on the inputs that affect the
+# epidemic separates them: its fitted values are the counts expected from each
+# set of inputs. The inputs that are prices need no regression, because they
+# are applied after the simulation.
+epi.inputs <- c("inf.prob", "outside.rate", "prep.eff", "treat.delay")
+z <- as.data.frame(scale(inputs[epi.inputs]))
+fit_step <- function(more, less) {
+  a <- totals[totals$strategy == more, ]
+  b <- totals[totals$strategy == less, ]
+  care <- function(d) {
+    d$under65 * care.cost[["under65"]] + d$over65 * care.cost[["over65"]]
+  }
+  change <- cbind(
+    base = wtp * (a$utility - b$utility) - (care(a) - care(b)),
+    hiv = a$treated + a$untreated - b$treated - b$untreated,
+    treated = a$treated - b$treated,
+    prep = a$prep - b$prep
+  )
+  lm(change ~ ., data = z)
+}
+fits <- Map(fit_step, ladder[-1], ladder[-5])
+
+# Value of a step from its expected counts and a set of prices
+step_value <- function(counts, utility.loss, treat.cost) {
+  counts[, "base"] - wtp * utility.loss * counts[, "hiv"] -
+    treat.cost * counts[, "treated"]
+}
+dv <- sapply(fits, function(fit) {
+  step_value(fitted(fit), inputs$utility.loss, inputs$treat.cost)
+})
+dp <- sapply(fits, function(fit) fitted(fit)[, "prep"])
+
+# The top price of each step across the inputs: median and 90% interval
+input.range <- t(apply(dv / dp, 2, quantile, c(0.5, 0.05, 0.95)))
+input.range
+
+# Share of the inputs for which each program is the best buy, by price
+best_buy <- function(price, dv, dp) {
+  benefit <- cbind(0, t(apply(dv - price * dp, 1, cumsum)))
+  tabulate(max.col(benefit, ties.method = "first"), 5) / nrow(benefit)
+}
+price.grid <- 10^seq(log10(300), log10(1e5), length.out = 120)
+prob <- t(sapply(price.grid, best_buy, dv = dv, dp = dp))
+colnames(prob) <- ladder
+par(mfrow = c(1, 1), mar = c(4, 4.5, 2.5, 1), mgp = c(2.6, 0.7, 0), las = 1)
+matplot(price.grid, 100 * prob, type = "l", lty = 1, lwd = 2.5, log = "x",
+        col = colors[ladder], bty = "l", xaxt = "n",
+        xlab = "Price per person-year on PrEP",
+        ylab = "Sets of inputs for which it is the best buy (%)")
+axis(1, c(300, 1000, 3000, 10000, 30000, 1e5),
+     c("$300", "$1,000", "$3,000", "$10,000", "$30,000", "$100,000"))
+abline(v = prep.price, col = "#e34948", lty = c(2, 1))
+legend("top", ladder, col = colors[ladder], lwd = 2.5, bty = "n", cex = 0.85,
+       horiz = TRUE, inset = c(0, -0.13), xpd = TRUE)
+```
+
+```{r}
+#| label: tbl-range
+#| echo: false
+#| tbl-cap: "Highest price worth paying for a year of PrEP, across the sets of inputs."
+knitr::kable(data.frame(rownames(input.range), usd(input.range[, 1], 3),
+                        paste(usd(input.range[, 2], 3), "to", usd(input.range[, 3], 3))),
+             col.names = c("Program", "Median", "90% interval across inputs"),
+             align = "lrr", row.names = FALSE)
+```
+
+Across the inputs, the first price has a 90% interval of `r usd(input.range[1, 2])` to `r usd(input.range[1, 3])`, much wider than the simulation interval in @fig-steps. How much this matters for a decision depends on the price that is charged. At the generic price, offering PrEP to everyone is the best buy for `r pct(best_buy(prep.price[["generic"]], dv, dp)[5])` of the sets of inputs. At the branded price, the program for people with 3 or more partners is the best buy for `r pct(best_buy(prep.price[["branded"]], dv, dp)[2])`, and the program for people with 2 or more for `r pct(best_buy(prep.price[["branded"]], dv, dp)[3])`. These results are approximate. The predictions keep a little chance, mostly in the last step. A linear regression can also miss curvature, but adding squares and products of the inputs changed these shares by 3 percentage points at most. Inputs that we held fixed, such as willingness, mortality, and the network, would add uncertainty.
+
+```{r}
+#| label: drivers
+#| results: hide
+# Which inputs move the top price of the first two steps: each at its 5th and
+# 95th percentile with the others at their means
+move <- function(step, input) {
+  new <- as.data.frame(matrix(0, 2, ncol(z), dimnames = list(NULL, names(z))))
+  price <- data.frame(utility.loss = rep(mean(inputs$utility.loss), 2),
+                      treat.cost = mean(inputs$treat.cost))
+  if (input %in% epi.inputs) {
+    new[[input]] <- quantile(z[[input]], c(0.05, 0.95))
+  } else {
+    price[[input]] <- quantile(inputs[[input]], c(0.05, 0.95))
+  }
+  counts <- predict(fits[[step]], new)
+  step_value(counts, price$utility.loss, price$treat.cost) / counts[, "prep"]
+}
+drivers <- do.call(rbind, lapply(names(inputs)[-1], function(input) {
+  data.frame(input = input,
+             t(quantile(inputs[[input]], c(0.05, 0.95), names = FALSE)),
+             t(move("3+ partners", input)), t(move("2+ partners", input)))
+}))
+names(drivers) <- c("input", "low", "high", "first.low", "first.high",
+                    "second.low", "second.high")
+drivers
+```
+
+```{r}
+#| label: tbl-drivers
+#| echo: false
+#| tbl-cap: "Highest price worth paying for a year of PrEP when one input is at the 5th or 95th percentile of its range and the others are at their means."
+labels <- c(inf.prob = "Transmission per act", outside.rate = "Infection from outside, per partner",
+            prep.eff = "PrEP effectiveness", treat.delay = "Years to treatment",
+            treat.cost = "HIV treatment, per year", utility.loss = "Utility loss with HIV")
+range.text <- paste(signif(drivers$low, 2), "to", signif(drivers$high, 2))
+range.text[2] <- paste0(round(100 * drivers$low[2], 2), "% to ", round(100 * drivers$high[2], 2), "% a year")
+range.text[drivers$input == "inf.prob"] <- paste0(round(100 * drivers$low[1], 2), "% to ", round(100 * drivers$high[1], 2), "%")
+range.text[drivers$input == "treat.cost"] <- paste(usd(drivers$low[5], 3), "to", usd(drivers$high[5], 3))
+knitr::kable(data.frame(
+  labels[drivers$input], range.text,
+  paste(usd(drivers$first.low), "to", usd(drivers$first.high)),
+  paste(usd(drivers$second.low), "to", usd(drivers$second.high))
+), col.names = c("Input", "Low to high", "3+ partners", "2+ partners"), row.names = FALSE)
+```
+
+The time that HIV goes untreated, the effectiveness of PrEP, and transmission per act move the prices most. PrEP is worth more where treatment starts later, because each infection it prevents would have led to more of them. By symmetry, earlier treatment is worth less where PrEP is already in use, so each partly replaces the other.
+
+```{r}
+#| label: by-setting
+#| code-fold: true
+#| code-summary: "Code for the table"
+#| results: hide
+# The top prices at other values of a QALY and other discount rates
+settings <- data.frame(wtp = c(5e4, 1e5, 1.5e5, 2e5, 1e5, 1e5),
+                       rate = c(0.03, 0.03, 0.03, 0.03, 0.015, 0.05))
+by.setting <- mapply(function(w, r) {
+  d <- put_prices(count_up(policy, rate = r), threshold = w)
+  unlist(Map(function(a, b) top_price(a, b, d)$price, ladder[-1], ladder[-5]))
+}, settings$wtp, settings$rate)
+cbind(settings, t(by.setting))
+```
+
+```{r}
+#| label: tbl-settings
+#| echo: false
+#| tbl-cap: "Highest price worth paying for a year of PrEP, by the value placed on a QALY and the discount rate."
+knitr::kable(data.frame(usd(settings$wtp), paste0(100 * settings$rate, "%"),
+                        t(apply(by.setting, 2, usd, digits = 3))), row.names = FALSE,
+             col.names = c("Value of a QALY", "Discount rate", ladder[-1]),
+             align = "rrrrrr")
+```
+
+Estimates of the value of a QALY vary widely, and choosing among them is partly a judgment, so we report it apart from the other inputs, together with the discount rate (@tbl-settings). Both move the prices as much as any input does. At $150,000 per QALY, the step to 2 or more partners is worth `r usd(by.setting[2, 3])` a year, which is more than the branded price.
+
+::: {#simplifications .callout-important}
+## Simplifications
+
+- **One kind of partnership.** Main, casual, and one-time partners are combined into one network, so partner counts vary less than in survey data such as [ARTnet](https://doi.org/10.1016/j.epidem.2020.100386).
+- **Honest and complete reporting.** The rule uses each person's true number of partners. We did not test how much errors in reporting would lower the value of the partner count.
+- **Willingness is unrelated to risk, and PrEP has no side effects.** People who accept PrEP use it for as long as they are eligible, and average effectiveness includes missed doses.
+- **Treatment works at once and lasts.** There are no interruptions in care, no drug resistance, and no early period of high infectiousness.
+- **PrEP visits do not find HIV any sooner.** In practice they include an HIV test. We tried a version of the model, in 22 of the 100 populations, in which people infected while on PrEP start treatment the next month. For people with 3 or more partners, a year of PrEP was then worth $54,500 with a drug that is 92% effective and $46,000 with a drug that does nothing, because finding infections early stops transmission. Most of that value belongs to testing and not to the drug, so an analysis that includes it needs a program of regular testing without PrEP as one of its strategies.
+- **Finding eligible people is free.** The price of PrEP includes its monitoring visits, but not the cost of asking about partners or testing people who are not on PrEP.
+- **Constant prices.** A branded drug that becomes generic during the 40 years would make every later year cheaper. Cheaper HIV treatment would lower what PrEP is worth.
+- **Effects on other sexually transmitted infections are left out**, although they belong in this perspective.
+- **Not a full report.** An analysis for publication would follow the CHEERS 2022 checklist ([Husereau et al. 2022](https://doi.org/10.1136/bmj-2021-067975)), which also asks for validation, distributional effects, funding, and conflicts of interest.
+- **No calibration.** The inputs are published values, and the infection rate from outside was set to hold HIV steady; nothing was fitted to surveillance data.
+:::
+
+```{r}
+#| label: explorer-data
+#| echo: false
+#| output: false
+# Yearly averages over the simulations. Treated years are weighted by each
+# simulation's treatment cost, relative to $25,000, and QALYs use its loss of
+# utility, so that the chart and the tables on the page agree.
+i <- match(policy$sim, inputs$sim)
+year_mean <- function(v, s) {
+  use <- policy$strategy == s
+  signif(as.vector(tapply(v[use], policy$year[use], mean)), 7)
+}
+group_data <- function(s, g) {
+  d <- function(v) policy[[paste(v, g, sep = ".")]]
+  list(infections = year_mean(d("si.flow"), s),
+       qaly = year_mean(d("utility") - inputs$utility.loss[i] *
+                          (d("treated") + d("untreated")), s),
+       treated = year_mean(d("treated") * inputs$treat.cost[i] / 25000, s),
+       under65 = year_mean(d("alive") - d("over65"), s),
+       over65 = year_mean(d("over65"), s))
+}
+ojs_define(cea = list(
+  year = seq_len(total.years),
+  strategies = lapply(ladder, function(s) {
+    list(name = s, users = users[[s]], prep = year_mean(policy$prep, s),
+         willing = group_data(s, "willing"), unwilling = group_data(s, "unwilling"))
+  }),
+  care = unname(care.cost),
+  defaults = list(price = 17230, treat = 25000, wtp = wtp, rate = discount),
+  presets = list(list(name = "Generic", price = 790), list(name = "Branded", price = 17230))
+))
+```
+
+```{r}
+#| label: overview-check
+#| include: false
+# The results quoted in the overview, which is rendered before the simulations
+stopifnot(
+  usd(steps$price, 3) == c("$42,300", "$14,200", "$6,970", "$2,270"),
+  usd(places$price, 3) == c("$42,300", "$14,700"),
+  pct(averted$share.unwilling[1]) == "36%",
+  pct(1 - gain["40", "Withdrawn"] / gain["20", "Withdrawn"]) == "30%",
+  usd(input.range[1, 2:3]) == c("$23,000", "$60,000"),
+  which(stop.at[, "cost"] < 0)[1] == 12,
+  # The "Try it" exercise: the step to 2 or more partners at $150,000 per QALY
+  by.setting[2, 3] > prep.price[["branded"]],
+  top_price("2+ partners", "3+ partners",
+            put_prices(count_up(policy, who = "willing"), threshold = 1.5e5))$price <
+    prep.price[["branded"]],
+  steps.willing$price[1] < 35000, steps$price[1] > 35000,
+  # The inputs that move the first two prices most, and the last saving
+  sapply(list(drivers$first.high - drivers$first.low,
+              drivers$second.high - drivers$second.low), function(width) {
+    setequal(drivers$input[order(-abs(width))[1:3]],
+             c("treat.delay", "prep.eff", "inf.prob"))
+  }),
+  t.test(subset(totals, strategy == "1+ partners")$other -
+           subset(totals, strategy == "Everyone")$other +
+           prep.price[["generic"]] *
+             (subset(totals, strategy == "1+ partners")$prep -
+                subset(totals, strategy == "Everyone")$prep))$p.value > 0.05
+)
+```
+
+## Adapting This Example
+
+The method applies to any intervention and any disease, and most of the code can stay as it is. For a vaccine, for example:
+
+1. **Start from a model of the disease.** Any Gallery example will do, such as [SEIR with vaccination](../seir-aon-vaccination/). For a first model in EpiModel, begin with [SI with vital dynamics](../si-vital-dynamics/).
+2. **Add `tally`, and count what costs money.** Count people in each health state, as here. A vaccine is paid for once per dose and not by the year, so count doses: `dat <- set_epi(dat, "dose.flow", length(vaccinated))`. `by_year()` adds up any count with `flow` in its name.
+3. **List the strategies** from the smallest program to the largest in `strategies`, starting with no program.
+4. **Put in your health states and prices.** The states are named in `count_up()` and `put_prices()`, and the prices are in `care.cost` and `inputs`. Replace `d$prep` with `d$dose.flow` in `count_up()`, and `top_price()` returns the highest price worth paying for a dose.
+5. **Keep the rest.** `top_price()` and the `dampack` tables work with any disease, and the regression in Part 5 needs the new names of the states, inputs, and prices.
+
+A run with `nsims <- 10` takes a few minutes and is enough to develop a model. Its simulation intervals are about three times as wide as those on this page. Save the runs and the inputs with `saveRDS()`, and any new price can be applied to them later.
 
 ## Next Steps
 
-- **Extend the end horizon** to run until all individuals have died, fully capturing residual costs and QALYs --- the current example truncates for speed
-- **Add probabilistic sensitivity analysis (PSA)** by varying key parameters across simulation runs to characterize decision uncertainty
-- **Build on the vital dynamics** pattern from the [SI with Vital Dynamics](../si-vital-dynamics/) example
-- **Compare more than two strategies** using `dampack::calculate_icers()` with multiple intervention scenarios on the efficiency frontier
-- **Add disease staging** with stage-specific costs and QALYs --- see the [HIV model](../hiv/) for multi-stage disease progression
+- **Bring your own prices.** Replace `prep.price`, `care.cost`, and `inputs$treat.cost`. Nothing has to be simulated again.
+- **Add a second PrEP product**, or let willingness depend on the number of partners.
+- **Fit the network to data.** The [HIV](../hiv/) example has a main and a casual partnership layer, and [Partner Notification](../sis-partner-notification/) restarts strategies from a shared burn-in.
+- **Value more research.** The predictions in Part 5 are what is needed to estimate the expected value of perfect information about all the inputs together. For one input, regress the net benefit of each program, at a chosen price of PrEP, on that input alone. A regression of the counts would leave the other inputs in the prediction, through the prices.
+
+The original version of this example was written by Gregory Knowlton (University of Minnesota) in October 2021.
+
+## References
+
+- Bingham A, Shrestha RK, Khurana N, Jacobson EU, Farnham PG. (2021). Estimated lifetime HIV-related medical costs in the United States. *Sex Transm Dis* 48(4):299-304. <https://doi.org/10.1097/OLQ.0000000000001366>
+- CASCADE Collaborative Group on AIDS Incubation and HIV Survival. (2000). Time from HIV-1 seroconversion to AIDS and death before widespread use of highly-active antiretroviral therapy: a collaborative re-analysis. *Lancet* 355(9210):1131-1137. <https://doi.org/10.1016/S0140-6736(00)02061-4>
+- Centers for Medicare and Medicaid Services. National health expenditure fact sheet: spending per person by age, 2020. <https://www.cms.gov/data-research/statistics-trends-and-reports/national-health-expenditure-data/nhe-fact-sheet>
+- Dailey AF, Hoots BE, Hall HI, et al. (2017). Vital signs: human immunodeficiency virus testing and diagnosis delays, United States. *MMWR Morb Mortal Wkly Rep* 66(47):1300-1306. <https://doi.org/10.15585/mmwr.mm6647e1>
+- Eisinger RW, Dieffenbach CW, Fauci AS. (2019). HIV viral load and transmissibility of HIV infection: undetectable equals untransmittable. *JAMA* 321(5):451-452. <https://doi.org/10.1001/jama.2018.21167>
+- Fallon SA, Park JN, Ogbue CP, Flynn C, German D. (2017). Awareness and acceptability of pre-exposure HIV prophylaxis among men who have sex with men in Baltimore. *AIDS Behav* 21(5):1268-1277. <https://doi.org/10.1007/s10461-016-1619-z>
+- Farnham PG, Gopalappa C, Sansom SL, et al. (2013). Updates of lifetime costs of care and quality-of-life estimates for HIV-infected persons in the United States: late versus early diagnosis and entry into care. *J Acquir Immune Defic Syndr* 64(2):183-189. <https://doi.org/10.1097/QAI.0b013e3182973966>
+- Husereau D, Drummond M, Augustovski F, et al. (2022). Consolidated Health Economic Evaluation Reporting Standards 2022 (CHEERS 2022) statement: updated reporting guidance for health economic evaluations. *BMJ* 376:e067975. <https://doi.org/10.1136/bmj-2021-067975>
+- Jenness SM, Goodreau SM, Rosenberg E, et al. (2016). Impact of the Centers for Disease Control's HIV preexposure prophylaxis guidelines for men who have sex with men in the United States. *J Infect Dis* 214(12):1800-1807. <https://doi.org/10.1093/infdis/jiw223>
+- Jiang R, Janssen MFB, Pickard AS. (2021). US population norms for the EQ-5D-5L and comparison of norms from face-to-face and online samples. *Qual Life Res* 30(3):803-816. <https://doi.org/10.1007/s11136-020-02650-y>
+- Juusola JL, Brandeau ML, Owens DK, Bendavid E. (2012). The cost-effectiveness of preexposure prophylaxis for HIV prevention in the United States in men who have sex with men. *Ann Intern Med* 156(8):541-550. <https://doi.org/10.7326/0003-4819-156-8-201204170-00001>
+- Marcus JL, Leyden WA, Alexeeff SE, et al. (2020). Comparison of overall and comorbidity-free life expectancy between insured adults with and without HIV infection, 2000-2016. *JAMA Netw Open* 3(6):e207954. <https://doi.org/10.1001/jamanetworkopen.2020.7954>
+- Miners A, Phillips A, Kreif N, et al. (2014). Health-related quality-of-life of people with HIV in the era of combination antiretroviral treatment: a cross-sectional comparison with the general population. *Lancet HIV* 1(1):e32-e40. <https://doi.org/10.1016/S2352-3018(14)70018-9>
+- Neilan AM, Landovitz RJ, Le MH, et al. (2022). Cost-effectiveness of long-acting injectable HIV preexposure prophylaxis in the United States. *Ann Intern Med* 175(4):479-489. <https://doi.org/10.7326/M21-1548>
+- O Murchu E, Marshall L, Teljeur C, et al. (2022). Oral pre-exposure prophylaxis (PrEP) to prevent HIV: a systematic review and meta-analysis of clinical effectiveness, safety, adherence and risk compensation in all populations. *BMJ Open* 12(5):e048478. <https://doi.org/10.1136/bmjopen-2020-048478>
+- Patel P, Borkowf CB, Brooks JT, Lasry A, Lansky A, Mermin J. (2014). Estimating per-act HIV transmission risk: a systematic review. *AIDS* 28(10):1509-1519. <https://doi.org/10.1097/QAD.0000000000000298>
+- Sanders GD, Neumann PJ, Basu A, et al. (2016). Recommendations for conduct, methodological practices, and reporting of cost-effectiveness analyses: Second Panel on Cost-Effectiveness in Health and Medicine. *JAMA* 316(10):1093-1103. <https://doi.org/10.1001/jama.2016.12195>
+- Sellke T. (1983). On the asymptotic distribution of the size of a stochastic epidemic. *J Appl Probab* 20(2):390-394. <https://doi.org/10.2307/3213811>
+- Stout NK, Goldie SJ. (2008). Keeping the noise down: common random numbers for disease simulation modeling. *Health Care Manag Sci* 11(4):399-406. <https://doi.org/10.1007/s10729-008-9067-6>
+- Strong M, Oakley JE, Brennan A. (2014). Estimating multiparameter partial expected value of perfect information from a probabilistic sensitivity analysis sample: a nonparametric regression approach. *Med Decis Making* 34(3):311-326. <https://doi.org/10.1177/0272989X13505910>
+- Vanness DJ, Lomas J, Ahn H. (2021). A health opportunity cost threshold for cost-effectiveness analysis in the United States. *Ann Intern Med* 174(1):25-32. <https://doi.org/10.7326/M20-1392>
+- Weiss KM, Goodreau SM, Morris M, et al. (2020). Egocentric sexual networks of men who have sex with men in the United States: results from the ARTnet study. *Epidemics* 30:100386. <https://doi.org/10.1016/j.epidem.2020.100386>

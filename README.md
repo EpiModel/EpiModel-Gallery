@@ -52,7 +52,7 @@ EpiModel provides built-in SIS/SIR models out of the box, but its module API sup
 
 | Example | Description |
 |---------|-------------|
-| [Cost-Effectiveness Analysis](https://epimodel.github.io/EpiModel-Gallery/examples/cost-effectiveness/) | SI with cost-effectiveness analysis: costs, QALYs, discounting, and ICERs |
+| [Cost-Effectiveness of HIV PrEP](https://epimodel.github.io/EpiModel-Gallery/examples/cost-effectiveness/) | HIV PrEP offered by number of recent partners, in an open population followed for life; the highest price worth paying for each step up in eligibility, a lottery comparator, indirect benefits, paired simulations, and an interactive price chart |
 
 Each example contains `model.R` (network estimation and simulation), `module-fx.R` (custom module functions), and `index.qmd` (annotated tutorial on the website).
 
@@ -67,7 +67,7 @@ To run the code yourself:
 
 - **R** >= 4.5
 - **EpiModel** >= 2.7.0 (required by every example)
-- **dampack** (required by the [Cost-Effectiveness Analysis](examples/cost-effectiveness) example)
+- **dampack** (optional; prints the ICER tables in the [cost-effectiveness](examples/cost-effectiveness) example)
 
 Install everything needed to run all examples in one step:
 
@@ -75,7 +75,7 @@ Install everything needed to run all examples in one step:
 install.packages(c("EpiModel", "dampack"))
 ```
 
-Or, if you only want to run a subset, `EpiModel` alone covers all but the two examples noted above. Each model script will stop with a clear message if a missing optional dependency is needed.
+`EpiModel` alone runs every example; without `dampack`, the cost-effectiveness example skips its ICER tables.
 
 ### Running an Example
 
