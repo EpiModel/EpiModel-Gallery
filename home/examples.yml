@@ -18,7 +18,7 @@
 #   loop:          true when the last state returns to susceptible
 #   side:          states entered from outside the main chain (e.g., vaccinated at baseline)
 #   model:         SI, SIS, SIR, SIRS, SEI, SEIR, SEIRS, Multi-stage
-#   network:       One layer, Multiple layers, Households, Observed network
+#   network:       One layer, Multiple layers, Households, Facility, Observed network
 #   disease:       Teaching model, Sexually transmitted, Respiratory, Zoonotic, Social contagion
 #   interventions: Vaccination, Prophylaxis, Testing and treatment, Contact tracing,
 #                  Isolation and distancing

@@ -125,6 +125,7 @@ a.lcard:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* network art (brand.js netArt and the gallery's card glyphs) */
 .glyph { display: block; width: 100%; height: auto; overflow: visible; }
+.glyph .zone { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
 .glyph .e { stroke: var(--edge); stroke-width: 1; }
 .glyph .e-casual, .glyph .e-comm { stroke-dasharray: 3 2.5; }
 .glyph .e-house, .glyph .e-main { stroke: var(--edge-strong); stroke-width: 1.5; }
