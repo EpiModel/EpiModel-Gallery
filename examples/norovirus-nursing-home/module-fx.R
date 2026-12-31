@@ -4,10 +4,11 @@
 ## EpiModel Gallery Example
 ## Custom module functions
 ##
-## Each time step is one 8-hour shift: step `at` is shift (at - 1) %% 3 + 1
-## (1 day, 2 evening, 3 night) of day (at - 1) %/% 3 + 1. Every module is
-## self-contained (no helper defined outside it), so the modules run unchanged
-## on parallel workers.
+## Each time step is one 8-hour shift. netsim() uses step 1 to set up the
+## population, so the first shift of the season is step 2: step `at` is shift
+## (at - 2) %% 3 + 1 (1 day, 2 evening, 3 night) of day (at - 2) %/% 3 + 1.
+## Every module is self-contained (no helper defined outside it), so the
+## modules run unchanged on parallel workers.
 ##
 
 
@@ -16,8 +17,8 @@
 # Several modules need the shift, the day of the season, and the weekday. Each
 # computes them inline:
 #
-#   shift <- (at - 1) %% 3 + 1          # 1 day, 2 evening, 3 night
-#   day <- (at - 1) %/% 3 + 1
+#   shift <- (at - 2) %% 3 + 1          # 1 day, 2 evening, 3 night
+#   day <- (at - 2) %/% 3 + 1
 #   weekday <- (day - 1) %% 7 + 1
 
 
@@ -39,8 +40,8 @@ staffing <- function(dat, at) {
   # between them. Assignments are stored as staff ids (an attribute), never as
   # positional ids, because positions shift when residents are discharged.
 
-  shift <- (at - 1) %% 3 + 1
-  weekday <- ((at - 1) %/% 3) %% 7 + 1
+  shift <- (at - 2) %% 3 + 1
+  weekday <- ((at - 2) %/% 3) %% 7 + 1
 
   active <- get_attr(dat, "active")
   type <- get_attr(dat, "type")
@@ -132,13 +133,13 @@ infect <- function(dat, at) {
   # N_u the number of people on the unit this shift, and w_env the person's
   # time on the unit's shared surfaces. Staff touch surfaces with their hands,
   # so soap and water during an outbreak also lowers staff pickup. Each
-  # exposure draws an exponential
-  # waiting time with its hazard; a susceptible is infected if the first
-  # arrival falls inside the shift, and that exposure is the route and source.
-  # This is the competing-risks form of 1 - exp(-sum(lambda)).
+  # exposure draws an exponential waiting time with its hazard; a susceptible
+  # is infected if the first arrival falls inside the shift, and that exposure
+  # is the route and source. This is the competing-risks form of
+  # 1 - exp(-sum(lambda)).
 
-  shift <- (at - 1) %% 3 + 1
-  day <- (at - 1) %/% 3 + 1
+  shift <- (at - 2) %% 3 + 1
+  day <- (at - 2) %/% 3 + 1
 
   active <- get_attr(dat, "active")
   type <- get_attr(dat, "type")
@@ -221,10 +222,15 @@ infect <- function(dat, at) {
     }
 
     # Layer 3: staff on the same team (unit and shift, or the float team), when
-    # both are at work.
+    # both are at work. While float staff are cohorted, those assigned to
+    # different units do not meet.
     el <- get_edgelist(dat, network = 3)
     if (NROW(el) > 0) {
       ok <- on_duty[el[, 1]] == 1 & on_duty[el[, 2]] == 1
+      if (cohort) {
+        ok <- ok & (role[el[, 1]] != "float" |
+                      float_unit[el[, 1]] == float_unit[el[, 2]])
+      }
       rows <- add_pairs(rows, el[ok, 1], el[ok, 2], w.team, "team")
     }
 
@@ -370,14 +376,16 @@ environ <- function(dat, at) {
   # One reservoir per unit, E_u, in arbitrary units of contamination. Each
   # shift, every infectious person on the unit adds env.dep times their
   # infectiousness times their time on the unit (for staff, times the hand
-  # hygiene multiplier while soap and water is in use); the reservoir decays at
-  # env.decay per day; routine cleaning at the start of each day shift removes
-  # a fraction clean.routine; and during an outbreak with enhanced cleaning,
-  # hypochlorite cleaning on the day and evening shifts removes clean.bleach.
+  # hygiene multiplier while soap and water is in use; for a resident isolated
+  # in their room, times iso.env); the reservoir decays at env.decay per day;
+  # routine cleaning on each day shift removes a fraction clean.routine; and
+  # during an outbreak with enhanced cleaning, hypochlorite cleaning on the day
+  # and evening shifts removes clean.bleach. Cleaning follows the shift's
+  # exposures, so the next shift is the first to benefit.
   # Cleaning as discrete, scheduled pulses rather than a faster decay rate
   # keeps its timing, which matters for telling the routes apart.
 
-  shift <- (at - 1) %% 3 + 1
+  shift <- (at - 2) %% 3 + 1
 
   active <- get_attr(dat, "active")
   type <- get_attr(dat, "type")
@@ -386,6 +394,7 @@ environ <- function(dat, at) {
   status <- get_attr(dat, "status")
   vomit <- get_attr(dat, "vomit")
   on_duty <- get_attr(dat, "on_duty")
+  isolated <- get_attr(dat, "isolated")
   float_unit <- get_attr(dat, "float_unit")
 
   n.units <- get_param(dat, "n.units")
@@ -397,6 +406,7 @@ environ <- function(dat, at) {
   clean.routine <- get_param(dat, "clean.routine")
   clean.bleach <- get_param(dat, "clean.bleach")
   hh.mult <- get_param(dat, "hh.mult")
+  iso.env <- get_param(dat, "iso.env")
 
   ob_active <- isTRUE(dat$run$ob_active)
   bleach <- ob_active && get_param(dat, "ctl.clean") == 1
@@ -414,6 +424,7 @@ environ <- function(dat, at) {
   shed[status == "a" & type == "res"] <- rel.inf.a[1]
   shed[status == "a" & type == "staff"] <- rel.inf.a[2]
   shed[type == "staff"] <- shed[type == "staff"] * hands
+  shed[isolated == 1] <- shed[isolated == 1] * iso.env
   shed[!present] <- 0
 
   for (u in seq_len(n.units)) {
@@ -538,14 +549,16 @@ outbreak <- function(dat, at) {
   # the measures switched on in the parameters apply:
   #
   #   ctl.isolate  symptomatic residents stay in their rooms (no dining or
-  #                common-area contact, contact precautions for care) until
-  #                iso.hold steps after symptoms end
+  #                common-area contact, contact precautions for care, less
+  #                shedding onto shared surfaces) until iso.hold steps after
+  #                symptoms end
   #   ctl.exclude  symptomatic staff stay home until excl.hold steps after
   #                symptoms end
-  #   ctl.cohort   float staff work on one unit each (read by infect, environ)
+  #   ctl.cohort   float staff work on one unit each and do not mix across
+  #                units (read by infect, environ)
   #   ctl.close    no admissions to units with a case in this outbreak
   #   ctl.clean    hypochlorite cleaning twice a day (read by environ)
-  #   ctl.handhyg  soap and water after care (read by infect)
+  #   ctl.handhyg  soap and water after care (read by infect, environ)
   #
   # The current outbreak is kept in dat$run$cur_ob; each finished outbreak is
   # written as a row of dat$run$ob_log.
@@ -587,13 +600,19 @@ outbreak <- function(dat, at) {
   if (!is.null(ob) && (at == nsteps || (!ob$active && at >= ob$over + ob.gap))) {
     o <- onsets[on_at >= ob$first, , drop = FALSE]
     if (!ob$active) o <- o[o$at <= ob$over, , drop = FALSE]
+    # Residents at risk: the beds of the affected units, plus everyone
+    # admitted to them between the first and the last case.
+    hit <- unique(o$unit[o$role != "float"])
+    adm <- dat$run$admitted
+    adm <- adm[adm$unit %in% hit & adm$at > ob$first & adm$at <= max(o$at), ]
     rec <- data.frame(
       first = ob$first, declared = ob$declared, last = max(o$at),
       declarations = ob$declarations, ongoing = ob$active,
       cases.res = sum(o$type == "res"), cases.staff = sum(o$type == "staff"),
-      units = length(unique(o$unit[o$role != "float"])))
+      units = length(hit),
+      res.at.risk = length(hit) * get_param(dat, "beds.per.unit") + NROW(adm))
     dat$run$ob_log <- rbind(dat$run$ob_log, rec)
-    ob <- NULL
+    if (!ob$active) ob <- NULL
   }
   dat$run$cur_ob <- ob
   ob_active <- !is.null(ob) && ob$active
@@ -649,7 +668,7 @@ discharge <- function(dat, at) {
   # On each day shift, residents leave (discharge home, transfer, or death)
   # with a daily probability set by the mean length of stay of their unit.
   # Their beds go on the free list, keyed by unit and bed, never by position.
-  shift <- (at - 1) %% 3 + 1
+  shift <- (at - 2) %% 3 + 1
   if (shift != 1) return(dat)
 
   active <- get_attr(dat, "active")
@@ -688,8 +707,8 @@ admit <- function(dat, at) {
   # probability p.immune and otherwise susceptible. Every attribute is
   # appended, and the room and unit clique layers place the new node with
   # the room and unit read back from its attributes.
-  shift <- (at - 1) %% 3 + 1
-  day <- (at - 1) %/% 3 + 1
+  shift <- (at - 2) %% 3 + 1
+  day <- (at - 2) %/% 3 + 1
   if (shift != 1) return(dat)
   free <- dat$run$free
   n_new <- 0
@@ -713,7 +732,9 @@ admit <- function(dat, at) {
   inc.meanlog <- get_param(dat, "inc.meanlog")
   inc.sdlog <- get_param(dat, "inc.sdlog")
   sym.mean <- get_param(dat, "sym.mean")
+  sym.shape <- get_param(dat, "sym.shape")
   shed.mean <- get_param(dat, "shed.mean")
+  shed.shape <- get_param(dat, "shed.shape")
   p.asym <- get_param(dat, "p.asym")
 
   status <- ifelse(runif(n_new) < get_param(dat, "p.immune"), "r", "s")
@@ -728,14 +749,20 @@ admit <- function(dat, at) {
     t_state <- c(e = exp(inc.meanlog + inc.sdlog^2 / 2),
                  i = (1 - p.asym) * sym.mean, a = shed.mean)
     status[ids] <- sample(names(t_state), n_inf, replace = TRUE, prob = t_state)
-    full <- ifelse(status[ids] == "e", rlnorm(n_inf, inc.meanlog, inc.sdlog),
-                   ifelse(status[ids] == "i", sym.mean, shed.mean))
+    # The stage under way at a random time is more likely to be a long one, so
+    # its length comes from the length-biased form of each distribution.
+    full <- ifelse(status[ids] == "e",
+                   rlnorm(n_inf, inc.meanlog + inc.sdlog^2, inc.sdlog),
+                   ifelse(status[ids] == "i",
+                          rgamma(n_inf, sym.shape + 1, scale = sym.mean / sym.shape),
+                          rgamma(n_inf, shed.shape + 1, scale = shed.mean / shed.shape)))
     stage_end[ids] <- at + pmax(1, round(runif(n_inf) * full * 3))
     isolated[ids] <- as.numeric(status[ids] == "i")
     vomit[ids] <- as.numeric(status[ids] == "i" &
                                runif(n_inf) < get_param(dat, "p.vomit"))
   }
   infected <- status %in% c("e", "i", "a")
+  dat$run$admitted <- rbind(dat$run$admitted, data.frame(at = at, unit = new$unit))
 
   dat <- append_core_attr(dat, at, n_new)
   dat <- append_attr(dat, "status", status, n_new)
@@ -762,4 +789,43 @@ admit <- function(dat, at) {
   dat <- set_epi(dat, "intro.adm", n_inf)
   dat <- set_epi(dat, "admissions", n_new)
   return(dat)
+}
+
+
+# Recording a season for replay ---------------------------------------------------
+
+record <- function(dat, at) {
+  # One record per shift of everything the replay on the page draws: a letter
+  # for each bed and each staff member (their status, "." for an empty bed,
+  # upper case for an isolated resident or a staff member at work), the three
+  # reservoirs, whether an outbreak is declared, and this shift's infections.
+  # It draws no random numbers, so recording a season does not change it. It
+  # runs before discharges, while positional ids still match those in infect.
+  if (get_param(dat, "record") == 0) return(dat)
+  active <- get_attr(dat, "active")
+  is_res <- get_attr(dat, "type") == "res"
+  status <- get_attr(dat, "status")
+  n_beds <- get_param(dat, "n.units") * get_param(dat, "beds.per.unit")
+
+  # Beds are numbered 1 to 96, and staff follow.
+  slot <- ifelse(is_res, (get_attr(dat, "unit") - 1) *
+                   get_param(dat, "beds.per.unit") + get_attr(dat, "bed"),
+                 n_beds + get_attr(dat, "staff_id"))
+  flag <- ifelse(is_res, get_attr(dat, "isolated"), get_attr(dat, "on_duty")) == 1
+  here <- which(active == 1)
+  people <- rep(".", n_beds + max(get_attr(dat, "staff_id"), na.rm = TRUE))
+  people[slot[here]] <- ifelse(flag[here], toupper(status[here]), status[here])
+
+  new <- which(get_attr(dat, "infTime") == at & active == 1)
+  from <- rep(0, length(new))
+  tm <- if (length(dat$stats$transmat) >= at) dat$stats$transmat[[at]]
+  if (NROW(tm) > 0) {
+    m <- match(new, get_posit_ids(dat, tm$sus))
+    from[!is.na(m)] <- slot[get_posit_ids(dat, tm$inf)[m[!is.na(m)]]]
+  }
+  infections <- data.frame(to = slot[new], from = from,
+                           route = get_attr(dat, "infRoute")[new])
+  record_raw_object(dat, "shift", list(
+    people = paste(people, collapse = ""), env = round(dat$run$env, 3),
+    declared = isTRUE(dat$run$ob_active), infections = infections))
 }

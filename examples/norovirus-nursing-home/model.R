@@ -13,8 +13,8 @@
 ##   admissions. When the facility declares an outbreak, control measures
 ##   switch on. Part 1 describes a season; Part 2 compares control measures;
 ##   Part 3 recalibrates the model at five environmental shares of
-##   transmission that reproduce the same outbreaks, and asks whether the
-##   ranking of the measures depends on the share.
+##   transmission that reproduce similar outbreaks, and asks which results
+##   depend on the share and on how much an isolated resident contaminates.
 ##
 ## Author: Samuel M. Jenness
 ## Date: November 2026
@@ -36,7 +36,8 @@ if (interactive() || exists("run_full")) {
   ncores <- 1
   ndays <- 60
 }
-nsteps <- 3 * ndays
+# netsim() sets up the population in step 1, and the shifts follow.
+nsteps <- 1 + 3 * ndays
 
 source("examples/norovirus-nursing-home/module-fx.R")
 
@@ -164,10 +165,12 @@ param_base <- list(
   # control measures (all off) and their settings
   ctl.isolate = 0, ctl.exclude = 0, ctl.cohort = 0, ctl.close = 0,
   ctl.clean = 0, ctl.handhyg = 0,
-  iso.hold = 6, excl.hold = 6, prec.mult = 0.5, hh.mult = 0.8
+  iso.hold = 6, iso.env = 0.5, excl.hold = 6, prec.mult = 0.5, hh.mult = 0.8,
+  # save every shift for a replay (set by run_scenario)
+  record = 0
 )
 
-# Five calibrations that reproduce the same outbreaks with different shares
+# Five calibrations that reproduce similar outbreaks with different shares
 # of transmission through the environment (Part 3). The page's main analysis
 # uses the middle one.
 calib <- data.frame(
@@ -184,11 +187,12 @@ param_base$env.dep <- calib$env.dep[central]
 
 # Norovirus enters through staff exposed in the community and through new
 # admissions, at rates that follow a winter season peaking in mid-January.
-# Introductions are rare: at these rates most seasons have none, and a season
-# without one has no cases under any policy. Each simulated season therefore
-# draws its introductions before it runs, conditional on at least one, and
-# season-level results are weighted by the probability of at least one,
-# 1 - exp(-Lambda), where Lambda is the expected number per season.
+# Many seasons have none, and a season without one has no cases under any
+# policy. Each simulated season therefore draws the days of its staff
+# exposures and infected admissions before it runs, conditional on at least
+# one, and season totals are weighted by the probability of at least one,
+# 1 - exp(-Lambda), where Lambda is the expected number per season. A staff
+# exposure does nothing if the person exposed is immune.
 adm_per_day <- sum(beds.per.unit * (1 - exp(-1 / param_base$los)))
 draw_intros <- function(p, ndays) {
   season <- exp(-(seq_len(ndays) - p$season.peak)^2 / (2 * p$season.sd^2))
@@ -211,12 +215,13 @@ control <- control.net(
   environ.FUN = environ,
   progress.FUN = progress,
   outbreak.FUN = outbreak,
+  record.FUN = record,
   departures.FUN = discharge,
   arrivals.FUN = admit,
   module.order = c("resim_nets.FUN", "summary_nets.FUN", "staffing.FUN",
                    "infection.FUN", "environ.FUN", "progress.FUN",
-                   "outbreak.FUN", "departures.FUN", "arrivals.FUN",
-                   "nwupdate.FUN"),
+                   "outbreak.FUN", "record.FUN", "departures.FUN",
+                   "arrivals.FUN", "nwupdate.FUN"),
   save.other = "ob_log",
   verbose = FALSE
 )
@@ -226,15 +231,17 @@ control <- control.net(
 
 # Each season is its own single-simulation netsim() call, run in parallel. A
 # fixed future.seed gives season s the same random number stream in every
-# scenario, so scenarios share their introductions and differ only once
-# their control measures first act. Each season returns its totals, its
-# outbreaks, and the daily onsets of each outbreak from its first case (NA
-# past the end of the season).
+# scenario, so scenarios share the days on which norovirus arrives and are
+# identical until a control measure first acts. Each season returns its
+# totals, its outbreaks, and the daily onsets of each outbreak from its first
+# case (NA past the end of the season). The first `keep` seasons also return
+# every step, and the record of every shift that the page replays.
 routes <- c("room", "common", "team", "care", "nurse", "float")
-run_scenario <- function(changes = list(), nsims, keep_epi = 0, seed = 2026) {
+run_scenario <- function(changes = list(), nsims, keep = 0, seed = 2026) {
   p <- modifyList(param_base, changes)
   one <- function(s) {
     intro <- draw_intros(p, ndays)
+    p$record <- as.numeric(s <= keep)
     param <- do.call(param.net, c(p, list(intro.staff.days = intro$staff,
                                           intro.adm.days = intro$adm)))
     status0 <- ifelse(runif(n) < p$p.immune, "r", "s")
@@ -263,18 +270,22 @@ run_scenario <- function(changes = list(), nsims, keep_epi = 0, seed = 2026) {
     ob <- sim$ob_log[[1]]
     curves <- NULL
     if (NROW(ob) > 0) {
-      day_on <- tapply(res_on + d$onset.staff, (d$time - 1) %/% 3 + 1, sum)
-      curves <- t(sapply((ob$first - 1) %/% 3 + 1, function(d0) day_on[d0 + 0:39]))
+      day <- (d$time - 2) %/% 3 + 1
+      curves <- t(sapply(seq_len(nrow(ob)), function(k) {
+        in_ob <- d$time >= ob$first[k] & d$time <= ob$last[k]
+        by_day <- tapply((res_on + d$onset.staff) * in_ob, day, sum)
+        by_day[as.character((ob$first[k] - 2) %/% 3 + 1 + 0:39)]
+      }))
       ob$season <- s
     }
     list(tot = c(tot, who, weight = intro$weight), ob = ob, curves = curves,
-         epi = if (s <= keep_epi) d else NULL)
+         epi = if (s <= keep) d, shifts = if (s <= keep) sim$raw.records[[1]]$as_list())
   }
   runs <- future.apply::future_lapply(seq_len(nsims), one, future.seed = seed)
   list(tot = as.data.frame(do.call(rbind, lapply(runs, `[[`, "tot"))),
        ob = do.call(rbind, lapply(runs, `[[`, "ob")),
        curves = do.call(rbind, lapply(runs, `[[`, "curves")),
-       epi = lapply(runs, `[[`, "epi"))
+       epi = lapply(runs, `[[`, "epi"), shifts = lapply(runs, `[[`, "shifts"))
 }
 if (ncores > 1) {
   future::plan("multisession", workers = ncores)
@@ -293,22 +304,23 @@ per100 <- function(r, col) {
   c(mean = m, lo = m - h, hi = m + h)
 }
 
-# Percent change in a season total against a scenario run on the same random
-# number streams, with a bootstrap interval that resamples seasons in pairs.
-pct_change <- function(r, ref, col = "res_cases", B = 2000) {
-  x <- r$tot[[col]]
-  y <- ref$tot[[col]]
-  est <- 100 * (sum(x) / sum(y) - 1)
-  bs <- replicate(B, {
-    i <- sample.int(length(x), replace = TRUE)
-    100 * (sum(x[i]) / sum(y[i]) - 1)
-  })
-  c(est = est, lo = quantile(bs, 0.025, names = FALSE, na.rm = TRUE),
+# Percent of a season total prevented against a scenario run on the same
+# random number streams, with a bootstrap interval that resamples seasons in
+# pairs. Every comparison uses the same 2,000 resamples, so a scenario has the
+# same interval wherever it appears.
+set.seed(2027)
+resamples <- replicate(2000, sample.int(nsims, replace = TRUE))
+prevented <- function(r, ref, col = "res_cases") {
+  pct <- function(i) 100 * (1 - sum(r$tot[[col]][i]) / sum(ref$tot[[col]][i]))
+  bs <- apply(resamples, 2, pct)
+  c(est = pct(seq_len(nsims)), lo = quantile(bs, 0.025, names = FALSE, na.rm = TRUE),
     hi = quantile(bs, 0.975, names = FALSE, na.rm = TRUE))
 }
 
 # One row per outbreak: size, attack rates among residents and staff of the
 # units it touched (plus float staff), and duration from first to last onset.
+# Residents at risk include those admitted during the outbreak. An outbreak
+# among float staff alone touches no unit and has no resident attack rate.
 staff_per_unit <- sum(staff$role != "float" & staff$unit == 1)
 ob_stats <- function(r) {
   ob <- r$ob
@@ -316,10 +328,9 @@ ob_stats <- function(r) {
     return(data.frame(size = numeric(0), ar_res = numeric(0), ar_staff = numeric(0),
                       days = numeric(0), units = numeric(0), resurged = logical(0)))
   }
-  u <- pmax(ob$units, 1)
   data.frame(size = ob$cases.res + ob$cases.staff,
-             ar_res = ob$cases.res / (beds.per.unit * u),
-             ar_staff = ob$cases.staff / (staff_per_unit * u + n_float),
+             ar_res = ifelse(ob$units > 0, ob$cases.res / ob$res.at.risk, NA),
+             ar_staff = ob$cases.staff / (staff_per_unit * ob$units + n_float),
              days = (ob$last - ob$first) / 3,
              units = ob$units,
              resurged = ob$declarations > 1)
@@ -332,6 +343,7 @@ env_share <- function(r) {
 }
 
 med_iqr <- function(x, digits = 0, pct = FALSE) {
+  x <- x[!is.na(x)]
   if (length(x) == 0) return("none")
   q <- quantile(x, c(0.5, 0.25, 0.75), names = FALSE) * if (pct) 100 else 1
   fmt <- paste0("%.", digits, "f [%.", digits, "f, %.", digits, "f]")
@@ -346,7 +358,8 @@ p.death <- 0.0037
 
 # Part 1: A Season with No Control Measures -------------------------------------
 
-base <- run_scenario(nsims = nsims, keep_epi = min(nsims, 100))
+keep <- min(nsims, 100)
+base <- run_scenario(nsims = nsims, keep = keep)
 ob_base <- ob_stats(base)
 
 # The model against the targets.
@@ -354,7 +367,7 @@ targets <- data.frame(
   Quantity = c("Outbreaks per 100 facility-seasons",
                "Cases per outbreak, median [IQR]",
                "Resident attack rate on affected units (%)",
-               "Staff attack rate (%)",
+               "Staff attack rate, affected units and float (%)",
                "Residents as a share of cases (%)",
                "Duration, first to last onset (days)",
                "Units affected, mean"),
@@ -362,14 +375,13 @@ targets <- data.frame(
             med_iqr(ob_base$size),
             med_iqr(ob_base$ar_res, pct = TRUE),
             med_iqr(ob_base$ar_staff, pct = TRUE),
-            sprintf("%.0f", 100 * sum(base$tot$res_cases) /
-                      sum(base$tot$res_cases + base$tot$staff_cases)),
+            sprintf("%.0f", 100 * sum(base$ob$cases.res) / sum(ob_base$size)),
             med_iqr(ob_base$days),
             sprintf("%.1f", mean(ob_base$units))),
-  Reference = c("13 (Oregon, active surveillance); 4.1 (US reports, a lower bound)",
+  Reference = c("13 a year (Oregon nursing facilities); 4.1 (US reports, a lower bound)",
                 "21 [11, 35] (US reports, 2015 to 2025)",
-                "35.5 (Dutch wards, median)",
-                "23.7 [11.6, 38.3] (published outbreaks); 10.9 (US reports)",
+                "34.0 [21.4, 50.3] without measures (published); 29.0 (US reports)",
+                "23.2 [10.8, 43.0] without measures (published); 10.9 (US reports)",
                 "63 (107 US outbreaks)",
                 "14.5 [9, 24.5] without measures (published); 8 to 13 (US reports)",
                 "2.4 wards (Netherlands)")
@@ -404,51 +416,46 @@ round(100 * who / sum(who), 1)
 par(mfrow = c(1, 1), mar = c(4, 11, 1, 1))
 ord <- order(colSums(route_pct))
 barplot(route_pct[, ord], horiz = TRUE, las = 1, col = c("#2a78d6", "#d9822b"),
-        border = NA, xlab = "Share of infections acquired in the facility (%)")
+        border = NA, xlim = range(0, pretty(colSums(route_pct))),
+        xlab = "Share of infections acquired in the facility (%)")
 legend("bottomright", fill = c("#2a78d6", "#d9822b"), border = NA, bty = "n",
        legend = c("Residents infected", "Staff infected"))
 
-# One season with an outbreak of about median size and duration, day by day,
-# from the seasons whose full output was kept.
-kept <- which(!vapply(base$epi, is.null, logical(1)))
-cand <- which(base$ob$season %in% kept)
-if (length(cand) > 0) {
-  dist <- abs(ob_base$size[cand] / median(ob_base$size) - 1) +
-    abs(ob_base$days[cand] / median(ob_base$days) - 1)
-  pick <- cand[which.min(dist)]
+# One season, shift by shift: of the recorded seasons with a single outbreak,
+# the one whose outbreak is closest to the median in size and duration.
+recorded <- which(base$ob$season <= keep & !base$ob$season %in%
+                    base$ob$season[duplicated(base$ob$season)])
+if (length(recorded) > 0) {
+  dist <- abs(ob_base$size[recorded] / median(ob_base$size) - 1) +
+    abs(ob_base$days[recorded] / median(ob_base$days) - 1)
+  pick <- recorded[which.min(dist)]
   ex <- base$epi[[base$ob$season[pick]]]
-  ex$day <- (ex$time - 1) %/% 3 + 1
-  daily <- aggregate(cbind(onset.res.u1, onset.res.u2, onset.res.u3, onset.staff,
-                           ob.active) ~ day, data = ex, FUN = sum)
-  env_day <- aggregate(cbind(env.u1, env.u2, env.u3) ~ day,
-                       data = ex[ex$time %% 3 == 1, ], FUN = mean)
-  first <- (base$ob$first[pick] - 1) %/% 3 + 1
-  win <- daily$day >= first - 5 & daily$day <= first + 45
-  x <- daily$day[win] - first
-  bars <- as.matrix(daily[win, c("onset.res.u1", "onset.res.u2", "onset.res.u3",
-                                 "onset.staff")])
-  on <- daily$ob.active[win] > 0
-  cols <- c("#2a78d6", "#1baf7a", "#6250d6", "#e34948")
-  par(mfrow = c(2, 1), mar = c(1, 4.5, 1, 1), oma = c(3, 0, 0, 0))
-  plot(NA, xlim = range(x), ylim = c(0, max(rowSums(bars), 1)), xaxt = "n",
-       xlab = "", ylab = "Symptom onsets per day")
-  if (any(on)) {
-    rect(min(x[on]) - 0.5, 0, max(x[on]) + 0.5, par("usr")[4],
-         col = adjustcolor("#e34948", 0.1), border = NA)
-  }
-  base_y <- rep(0, length(x))
+  # Days from the start of the day on which the outbreak's first case began.
+  ex$x <- (ex$time - 2) / 3 - (base$ob$first[pick] - 2) %/% 3
+  ex <- ex[ex$x >= -5 & ex$x < base$ob$last[pick] / 3 - base$ob$first[pick] / 3 + 9, ]
+  unit_cols <- c("#2a78d6", "#1baf7a", "#6250d6")
+  bars <- aggregate(cbind(onset.res.u1, onset.res.u2, onset.res.u3, onset.staff) ~
+                      floor(x), data = ex, FUN = sum)
+  par(mfrow = c(2, 1), mar = c(1, 4.5, 1, 1), oma = c(3, 0, 0, 0), cex = 1)
+  top <- max(rowSums(bars[, -1])) + 1
+  plot(NA, xlim = range(ex$x), ylim = c(0, top), xaxt = "n", yaxt = "n",
+       xlab = "", ylab = "Cases per day", yaxs = "i")
+  axis(2, at = seq(0, top, by = max(1, top %/% 5)))
+  on <- ex$x[ex$ob.active > 0]
+  rect(on, 0, on + 1 / 3, par("usr")[4], col = "#fbe9e9", border = NA)
+  base_y <- rep(0, nrow(bars))
   for (j in 1:4) {
-    rect(x - 0.4, base_y, x + 0.4, base_y + bars[, j], col = cols[j], border = NA)
-    base_y <- base_y + bars[, j]
+    rect(bars[, 1] + 0.1, base_y, bars[, 1] + 0.9, base_y + bars[, j + 1],
+         col = c(unit_cols, "#7f8e9c")[j], border = NA)
+    base_y <- base_y + bars[, j + 1]
   }
-  legend("topright", fill = cols, border = NA, bty = "n", ncol = 2,
-         legend = c("Unit 1 residents", "Unit 2 residents", "Unit 3 residents",
-                    "Staff"))
-  ew <- env_day$day >= first - 5 & env_day$day <= first + 45
-  matplot(env_day$day[ew] - first, as.matrix(env_day[ew, -1]), type = "l", lty = 1,
-          lwd = 2, col = cols[1:3], xlim = range(x), xlab = "",
+  box()
+  legend("topright", fill = c(unit_cols, "#7f8e9c"), border = NA, bty = "n",
+         legend = c("Unit 1 residents", "Unit 2 residents", "Unit 3 residents", "Staff"))
+  matplot(ex$x + 1 / 3, ex[, c("env.u1", "env.u2", "env.u3")], type = "l", lty = 1,
+          lwd = 2.5, col = unit_cols, xlim = range(ex$x), xlab = "",
           ylab = "Contamination (E)")
-  mtext("Days from the first case", side = 1, line = 1.5, outer = TRUE)
+  mtext("Days from the first case of the outbreak", side = 1, line = 1.7, outer = TRUE)
 }
 
 
@@ -472,53 +479,82 @@ arm_lab <- c(isolate = "Isolate ill residents", exclude = "Exclude ill staff",
              clean = "Bleach twice a day", handhyg = "Soap and water after care",
              bundle = "All five measures", early = "All five, declared earlier",
              sickleave = "Paid sick leave")
-runs <- lapply(arms, function(a) run_scenario(a, nsims))
+runs <- lapply(names(arms), function(a) {
+  run_scenario(arms[[a]], nsims, keep = if (a == "bundle") keep else 0)
+})
+names(runs) <- names(arms)
 
-# The hand hygiene effect is an assumption; two more settings bracket it.
-hh_runs <- list(
-  "0.95" = run_scenario(list(ctl.handhyg = 1, hh.mult = 0.95), nsims),
-  "0.8" = runs$handhyg,
-  "0.5" = run_scenario(list(ctl.handhyg = 1, hh.mult = 0.5), nsims)
+# Several effects rest on a setting that no study has measured. These runs
+# change one such setting at a time.
+checks <- list(
+  hands_5 = list(ctl.handhyg = 1, hh.mult = 0.95),
+  hands_50 = list(ctl.handhyg = 1, hh.mult = 0.5),
+  bleach_weak = list(ctl.clean = 1, clean.bleach = 0.3),
+  no_hold = list(ctl.exclude = 1, excl.hold = 0),
+  sick_20 = list(p.present = 0.2),
+  no_delay = c(bundle, trig.delay = 0)
 )
+check_runs <- lapply(checks, run_scenario, nsims = nsims)
 
 ctl_table <- do.call(rbind, lapply(names(arms), function(a) {
   r <- runs[[a]]
-  pc <- pct_change(r, base)
-  ps <- pct_change(r, base, "staff_cases")
+  p <- prevented(r, base)
+  lost <- per100(r, "staff_shifts_lost")
   data.frame(
     Scenario = arm_lab[[a]],
     res = per100(r, "res_cases")[["mean"]],
-    res_pct = pc[["est"]], res_lo = pc[["lo"]], res_hi = pc[["hi"]],
-    staff_pct = ps[["est"]],
-    shifts = per100(r, "staff_shifts_lost")[["mean"]],
+    est = p[["est"]], lo = p[["lo"]], hi = p[["hi"]],
+    staff = prevented(r, base, "staff_cases")[["est"]],
+    shifts = lost[["mean"]], shifts_lo = lost[["lo"]], shifts_hi = lost[["hi"]],
     outbreaks = 100 * r$tot$weight[1] * mean(r$tot$outbreaks),
     size = if (NROW(r$ob) > 0) median(ob_stats(r)$size) else NA
   )
 }))
 print(ctl_table, digits = 3)
 
-par(mfrow = c(1, 1), mar = c(4, 13, 1, 1))
-o <- order(ctl_table$res_pct, decreasing = TRUE)
+# Cases prevented, and what each policy costs in staff shifts.
+arm_type <- c(isolate = 1, exclude = 1, cohort = 1, close = 1, clean = 1,
+              handhyg = 1, bundle = 2, early = 2, sickleave = 3)
+type_cols <- c("#1a6b54", "#17324d", "#d9822b")
+o <- order(ctl_table$est)
 y <- seq_along(o)
-plot(ctl_table$res_pct[o], y, xlim = range(c(0, ctl_table$res_lo, ctl_table$res_hi),
-                                         na.rm = TRUE), yaxt = "n", pch = 19,
-     col = "#1a6b54", xlab = "Change in resident cases per season (%)", ylab = "")
-segments(ctl_table$res_lo[o], y, ctl_table$res_hi[o], y, col = "#1a6b54", lwd = 2)
-abline(v = 0, lty = 2, col = "gray50")
+dots <- function(est, lo, hi, ref, xlab) {
+  plot(est[o], y, xlim = range(c(ref, lo, hi), na.rm = TRUE), yaxt = "n", pch = 19,
+       cex = 1.4, col = type_cols[arm_type[o]], xlab = xlab, ylab = "",
+       ylim = c(0.6, length(o) + 0.4))
+  abline(v = ref, lty = 2, col = "gray50")
+  segments(lo[o], y, hi[o], y, col = type_cols[arm_type[o]], lwd = 2.5)
+}
+layout(matrix(1:2, 1), widths = c(1.75, 1))
+par(mar = c(4.2, 12.5, 1, 0.5))
+with(ctl_table, dots(est, lo, hi, 0, "Resident cases prevented (%)"))
 axis(2, at = y, labels = ctl_table$Scenario[o], las = 1, tick = FALSE)
+par(mar = c(4.2, 0.5, 1, 1))
+with(ctl_table, dots(shifts, shifts_lo, shifts_hi,
+                     per100(base, "staff_shifts_lost")[["mean"]], "Staff shifts lost"))
+layout(1)
 
-hh_pct <- sapply(hh_runs, function(r) pct_change(r, base))
-round(hh_pct, 1)
+check_table <- sapply(check_runs, function(r) {
+  c(prevented(r, base), shifts = per100(r, "staff_shifts_lost")[["mean"]])
+})
+round(check_table, 1)
 
 
-# Part 3: The Same Outbreaks, Different Routes -----------------------------------
+# Part 3: What Outbreak Data Cannot Tell Us --------------------------------------
 
 ridge_arms <- c("isolate", "exclude", "cohort", "clean", "bundle")
 ridge <- lapply(seq_len(nrow(calib)), function(k) {
-  if (k == central) return(c(list(none = base), runs[ridge_arms]))
   cal <- list(beta = calib$beta[k], env.dep = calib$env.dep[k])
-  out <- list(none = run_scenario(cal, nsims))
-  for (a in ridge_arms) out[[a]] <- run_scenario(c(cal, arms[[a]]), nsims)
+  out <- if (k == central) {
+    c(list(none = base), runs[ridge_arms])
+  } else {
+    lapply(c(list(none = list()), arms[ridge_arms]),
+           function(a) run_scenario(c(cal, a), nsims))
+  }
+  # Isolation again, if isolated residents go on contaminating the unit's
+  # surfaces as before, or only a tenth as much.
+  out$isolate_all <- run_scenario(c(cal, arms$isolate, iso.env = 1), nsims)
+  out$isolate_little <- run_scenario(c(cal, arms$isolate, iso.env = 0.1), nsims)
   out
 })
 
@@ -539,39 +575,57 @@ ridge_fit
 
 # The average outbreak, day by day from its first case, in each calibration.
 ridge_cols <- c("#2a78d6", "#3b72a3", "#7f8e9c", "#c98a45", "#a8692a")
-par(mfrow = c(1, 1), mar = c(4, 4.5, 1, 1))
+par(mfrow = c(1, 1), mar = c(4, 4.5, 1, 1), cex = 1)
 curves <- lapply(ridge, function(x) {
   if (is.null(x$none$curves)) rep(NA, 40) else colMeans(x$none$curves, na.rm = TRUE)
 })
 ymax <- max(unlist(curves), 1, na.rm = TRUE)
 plot(NA, xlim = c(0, 39), ylim = c(0, ymax * 1.05), xlab = "Days from the first case",
-     ylab = "Symptom onsets per day, mean per outbreak")
+     ylab = "Cases per day, mean per outbreak")
 for (k in seq_along(curves)) {
   if (all(is.na(curves[[k]]))) next
-  lines(0:39, curves[[k]], col = ridge_cols[k], lwd = 2.5)
+  lines(0:39, curves[[k]], col = ridge_cols[k], lwd = 3)
 }
-legend("topright", col = ridge_cols, lwd = 2.5, bty = "n",
-       legend = sprintf("%.0f%% environmental", ridge_fit$env_share))
+legend("topright", col = ridge_cols, lwd = 3, bty = "n",
+       legend = sprintf("%.0f%% from surfaces", ridge_fit$env_share))
 
 # How much each measure prevents, against the environmental share.
-ridge_pct <- lapply(ridge_arms, function(a) {
-  t(sapply(ridge, function(x) pct_change(x[[a]], x$none)))
+ridge_all <- setdiff(names(ridge[[1]]), "none")
+ridge_pct <- lapply(setNames(ridge_all, ridge_all), function(a) {
+  t(sapply(ridge, function(x) prevented(x[[a]], x$none)))
 })
-names(ridge_pct) <- ridge_arms
-arm_cols <- c(isolate = "#1a6b54", exclude = "#2a78d6", cohort = "#d9822b",
-              clean = "#a8692a", bundle = "#46515b")
 xs <- ridge_fit$env_share
-par(mfrow = c(1, 1), mar = c(4, 4.5, 1, 1))
-plot(NA, xlim = range(c(0, xs, 65), na.rm = TRUE),
-     ylim = c(min(c(0, unlist(ridge_pct)), na.rm = TRUE) - 12, 0),
-     xlab = "Share of transmission through the environment (%)",
-     ylab = "Change in resident cases per season (%)")
-abline(h = 0, lty = 2, col = "gray50")
-for (a in ridge_arms) {
-  m <- ridge_pct[[a]]
-  polygon(c(xs, rev(xs)), c(m[, "lo"], rev(m[, "hi"])),
-          col = adjustcolor(arm_cols[[a]], 0.15), border = NA)
-  lines(xs, m[, "est"], col = arm_cols[[a]], lwd = 2.5, type = "b", pch = 19)
+blank <- function(ylim) {
+  par(mfrow = c(1, 1), mar = c(4.2, 4.5, 1, 1), cex = 1)
+  plot(NA, xlim = range(xs, na.rm = TRUE) + c(-2, 2), ylim = ylim,
+       xlab = "Infections acquired from surfaces (%)", ylab = "Resident cases prevented (%)")
+  abline(h = 0, lty = 2, col = "gray50")
 }
-legend("bottom", col = arm_cols, lwd = 2.5, pch = 19, bty = "n", ncol = 3,
-       legend = arm_lab[ridge_arms])
+track <- function(a, col, ...) lines(xs, ridge_pct[[a]][, "est"], col = col, type = "o", pch = 19, ...)
+
+# Isolation and cleaning. The green band is not sampling error: it spans what
+# isolation prevents between the two extremes for what isolated residents
+# still leave on shared surfaces.
+blank(c(min(0, unlist(ridge_pct), na.rm = TRUE), 52))
+polygon(c(xs, rev(xs)), c(ridge_pct$isolate_all[, "est"], rev(ridge_pct$isolate_little[, "est"])),
+        col = "#d5eae3", border = NA)
+track("isolate_all", "#1a6b54", lty = 3, lwd = 2)
+track("isolate_little", "#1a6b54", lty = 3, lwd = 2)
+track("isolate", "#1a6b54", lwd = 3)
+segments(xs, ridge_pct$clean[, "lo"], xs, ridge_pct$clean[, "hi"], col = "#a8692a", lwd = 1.5)
+track("clean", "#a8692a", lwd = 3)
+legend("top", bty = "n", ncol = 1, lwd = c(3, 3, 2), lty = c(1, 1, 3), pch = 19,
+       col = c("#a8692a", "#1a6b54", "#1a6b54"),
+       legend = c("Bleach twice a day", "Isolate ill residents, who still leave half as much on surfaces",
+                  "The same, if they leave as much as before (lower) or a tenth (upper)"))
+
+# The other measures.
+other_cols <- c(bundle = "#17324d", exclude = "#2a78d6", cohort = "#d9822b")
+blank(c(min(0, unlist(ridge_pct[names(other_cols)]), na.rm = TRUE), 62))
+for (a in names(other_cols)) {
+  segments(xs, ridge_pct[[a]][, "lo"], xs, ridge_pct[[a]][, "hi"], col = other_cols[[a]], lwd = 1.5)
+  track(a, other_cols[[a]], lwd = 3)
+}
+legend("top", bty = "n", ncol = 3, lwd = 3, pch = 19, col = other_cols,
+       legend = arm_lab[names(other_cols)],
+       text.width = 1.2 * max(strwidth(arm_lab[names(other_cols)])))

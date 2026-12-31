@@ -1,14 +1,15 @@
 // Network art: a small seeded network in a given structure (one layer, two
-// layers, households plus community ties, or an observed network), colored by a
-// toy epidemic that runs through a given list of compartments. Gallery cards use
-// it for each example; www.epimodel.org uses it for its resource cards. The art is
-// a fixed snapshot; play() replays the outbreak.
+// layers, households plus community ties, a facility with units and staff, or an
+// observed network), colored by a toy epidemic that runs through a given list of
+// compartments. Gallery cards use it for each example; www.epimodel.org uses it
+// for its resource cards. The art is a fixed snapshot; play() replays the outbreak.
 
 import { svg, rng, roleOf, reducedMotion } from "./brand.js";
 
 const W = 320, H = 120;
 
 export function networkType(ex) {
+  if (ex.network.includes("Facility")) return "facility";
   if (ex.network.includes("Observed network")) return "observed";
   if (ex.network.includes("Households")) return "households";
   if (ex.network.includes("Multiple layers")) return "multilayer";
@@ -17,6 +18,7 @@ export function networkType(ex) {
 
 export function networkLabel(ex) {
   const t = networkType(ex);
+  if (t === "facility") return "Rooms, units, and staff";
   if (t === "households") return "Households + community";
   if (t === "observed") return "Observed contacts";
   if (t === "multilayer") return "Two partnership layers";
@@ -56,10 +58,40 @@ function nearest(nodes, i, cands) {
 export function buildNetwork(ex) {
   const R = rng("net:" + ex.id);
   const type = networkType(ex);
-  const edges = [], seen = new Set();
+  const edges = [], zones = [], seen = new Set();
   let nodes;
 
-  if (type === "households") {
+  if (type === "facility") {
+    // Three units, outlined. Roommates and neighbors on a unit are joined, two
+    // staff care for the residents of each unit, and two float staff cross units.
+    nodes = [];
+    const wd = 98, lower = [];
+    for (let u = 0; u < 3; u++) {
+      const x0 = 5 + u * 106;
+      zones.push({ x: x0, y: 7, w: wd, h: 87 });
+      const staff = [0.32, 0.68].map((f) => nodes.push({ x: x0 + f * wd, y: 19 }) - 1);
+      for (let row = 0; row < 2; row++) {
+        let prev = null;
+        for (let c = 0; c < 3; c++) {
+          const x = x0 + (c + 0.5) * wd / 3, y = 49 + row * 29 + (R() - 0.5) * 5;
+          const beds = R() < 0.25 ? [0] : [-7, 7];
+          const room = beds.map((dx) => nodes.push({ x: x + dx, y: y + (R() - 0.5) * 3 }) - 1);
+          if (room.length === 2) addEdge(edges, seen, room[0], room[1], "house");
+          if (prev != null && R() < 0.6) addEdge(edges, seen, prev, room[0], "tie");
+          prev = room[room.length - 1];
+          addEdge(edges, seen, staff[c === 0 ? 0 : c === 2 ? 1 : row], room[Math.floor(R() * room.length)], "comm");
+          if (row === 1) lower.push({ u, id: room[0] });
+        }
+      }
+    }
+    for (const u of [0, 1]) {
+      const f = nodes.push({ x: 5 + wd + 4 + u * 106, y: 111 }) - 1;
+      for (const v of [u, u + 1]) {
+        const near = nearest(nodes, f, lower.filter((r) => r.u === v).map((r) => r.id));
+        near.slice(0, 2).forEach((j) => addEdge(edges, seen, f, j, "comm"));
+      }
+    }
+  } else if (type === "households") {
     nodes = [];
     const centers = jitteredGrid(R, 6, 2, 0.18);
     centers.forEach((c, h) => {
@@ -120,7 +152,7 @@ export function buildNetwork(ex) {
       for (let m = 0; m < 2; m++) addEdge(edges, seen, Math.floor(R() * nodes.length), Math.floor(R() * nodes.length), "tie");
     }
   }
-  return { type, nodes, edges };
+  return { type, nodes, edges, zones };
 }
 
 // ---- the toy epidemic --------------------------------------------------------------
@@ -190,6 +222,7 @@ export function glyph(ex) {
   const sim = makeSim(ex, net);
   const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "glyph", "aria-hidden": "true", focusable: "false" });
   const gE = svg("g", { class: "g-edges" }), gN = svg("g", { class: "g-nodes" });
+  for (const z of net.zones) root.append(svg("rect", { x: z.x, y: z.y, width: z.w, height: z.h, rx: 6, class: "zone" }));
   root.append(gE, gN);
   for (const e of net.edges) {
     const a = net.nodes[e.a], b = net.nodes[e.b];

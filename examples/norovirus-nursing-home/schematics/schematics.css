@@ -1,0 +1,52 @@
+/* The schematic figures of the norovirus example: HTML text and small SVG
+   drawings that reflow with the width of the page, so that labels stay the
+   size of body text on a phone, a laptop, or a projector. */
+
+.ns { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 1rem 1.1rem; margin: .4rem 0; color: var(--ink); text-align: left; line-height: 1.4; }
+.ns p { margin: 0; }
+.ns svg { display: block; width: 100%; height: auto; }
+.ns svg text { font-family: inherit; fill: var(--ink-2); }
+.ns-h { font: 700 1.02rem var(--head-font); color: var(--ink); }
+.ns-h span { font-weight: 400; font-size: .9rem; color: var(--ink-2); margin-left: .35rem; }
+.ns-top { margin: 1.1rem 0 .5rem !important; }
+.ns-sub { font-size: .92rem; color: var(--ink-2); }
+.ns-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: .7rem .8rem; min-width: 0; }
+.ns-card svg { margin: .5rem 0; }
+.ns-units, .ns-shifts, .ns-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .8rem; }
+.ns-env { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: .8rem; }
+.ns-in { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem 2.2rem; margin-bottom: .7rem; font-size: .96rem; color: var(--ink-2); }
+.ns-in p::after { content: " ↓"; color: var(--edge-strong); }
+.ns-float { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: .8rem; padding: .55rem .8rem; background: #fdf3e7; border: 1px solid #e5b988; border-radius: 8px; font-size: .96rem; }
+.ns-sq { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: -1px; margin-right: .25rem; }
+.ns-sq i { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
+.ns-shift { font-size: .94rem; color: var(--ink-2); border-top: 3px solid var(--navy); padding-top: .45rem; }
+.ns-shift p + p { margin-top: .25rem; }
+
+.ns-flow { display: grid; grid-template-columns: auto 1fr auto 1fr auto 1fr auto 1fr auto; align-items: start; max-width: 820px; margin: 0 auto; }
+.ns-skip { grid-column: 3 / 8; grid-row: 1; margin: 0 2.6rem; height: 2.3rem; border: 2px dashed var(--edge-strong); border-bottom: 0; border-radius: 12px 12px 0 0; text-align: center; }
+.ns-skip em { font-style: normal; }
+.ns-skip span { background: var(--surface); position: relative; top: -.75rem; padding: 0 .5rem; font-size: .94rem; color: var(--ink-2); }
+.ns-node { grid-row: 2; position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 6.2rem; margin: 0 -.6rem; }
+.ns-node b { width: 3.2rem; height: 3.2rem; border-radius: 50%; display: grid; place-items: center; font: 700 1.3rem var(--head-font); }
+.ns-node span { font-size: .92rem; color: var(--ink-2); text-align: center; margin-top: .3rem; line-height: 1.25; }
+.ns-arrow { grid-row: 2; height: 2px; background: var(--edge-strong); margin: 1.6rem .1rem 0; position: relative; min-width: .6rem; }
+.ns-arrow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--edge-strong); border-right: 0; }
+
+.ns-key { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; margin-top: .7rem; font-size: .92rem; color: var(--ink-2); }
+.ns-key span { display: inline-flex; align-items: center; gap: .45rem; }
+.ns-key i { width: 24px; height: 5px; border-radius: 2px; flex: none; }
+.ns-key i.ns-dot { width: 13px; height: 13px; border-radius: 50%; }
+.ns-key i.ns-dash { height: 0; border-top: 4px dashed currentColor; border-radius: 0; }
+
+/* No copy button for the hidden code cell behind the replay. */
+.code-copy-outer-scaffold:has(> .hidden) { display: none; }
+
+.ns-narrow { display: none !important; }
+@media (max-width: 640px) {
+  .ns { padding: .8rem .7rem; }
+  .ns-wide { display: none !important; } .ns-narrow { display: block !important; }
+  .ns-node { width: 4.3rem; margin: 0 -.75rem; } .ns-node b { width: 2.5rem; height: 2.5rem; font-size: 1.1rem; } .ns-node span { font-size: .82rem; }
+  .ns-arrow { margin-top: 1.25rem; } .ns-skip { margin: 0 1.2rem; height: 1.9rem; } .ns-skip em { display: block; font-size: .78rem; margin-top: -.15rem; }
+  .ns-skip span { display: inline-block; line-height: 1.15; top: -.6rem; }
+  .ns-units .ns-card:nth-child(n+2) svg { display: none; }
+}
