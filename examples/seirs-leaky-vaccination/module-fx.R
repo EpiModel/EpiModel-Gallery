@@ -122,9 +122,14 @@ progress <- function(dat, at) {
   ir.rate <- get_param(dat, "ir.rate")
   rs.rate <- get_param(dat, "rs.rate")
 
+  ## Who is in each stage at the start of the step ##
+  # Read before anyone moves, so nobody passes through two stages in a step.
+  idsEligProg <- which(active == 1 & status == "e")
+  idsEligRec <- which(active == 1 & status == "i")
+  idsEligSus <- which(active == 1 & status == "r")
+
   ## E -> I (exposed to infectious) ##
   nProg <- 0
-  idsEligProg <- which(active == 1 & status == "e")
   nEligProg <- length(idsEligProg)
 
   if (nEligProg > 0) {
@@ -138,7 +143,6 @@ progress <- function(dat, at) {
 
   ## I -> R (infectious to recovered) ##
   nRec <- 0
-  idsEligRec <- which(active == 1 & status == "i")
   nEligRec <- length(idsEligRec)
 
   if (nEligRec > 0) {
@@ -152,7 +156,6 @@ progress <- function(dat, at) {
 
   ## R -> S (recovered to susceptible, waning immunity) ##
   nSus <- 0
-  idsEligSus <- which(active == 1 & status == "r")
   nEligSus <- length(idsEligSus)
 
   if (nEligSus > 0) {
@@ -205,7 +208,7 @@ dfunc <- function(dat, at) {
 
     # Disease-induced excess mortality for infected individuals
     idsElig.inf <- which(status[idsElig] == "i")
-    dep_rates_of_elig[idsElig.inf] <- departure.rates[idsElig.inf] *
+    dep_rates_of_elig[idsElig.inf] <- dep_rates_of_elig[idsElig.inf] *
       departure.dis.mult
 
     ## Stochastic departure process ##
