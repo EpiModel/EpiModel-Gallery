@@ -23,12 +23,14 @@ if (interactive() || exists("run_full")) {
   ncores <- 10
   nsteps <- 365
   nsteps_dx <- 100
+  chain_day1 <- 2e6
 } else {
   nsims <- 2
   nsims_grid <- 1
   ncores <- 2
-  nsteps <- 20
-  nsteps_dx <- 20
+  nsteps <- 12
+  nsteps_dx <- 12
+  chain_day1 <- 1e5
 }
 
 # Load custom module functions
@@ -69,7 +71,7 @@ est <- fit_schools(within_school)
 # chain over pairs of children. A chain that is too short leaves the network
 # short of its targets, and the defaults are too short here, so both lengths
 # are set by hand.
-first_chain <- control.simulate.formula(MCMC.burnin = 2e6)
+first_chain <- control.simulate.formula(MCMC.burnin = chain_day1)
 chain_length <- function(steps_per_child) {
   control.simulate.formula.tergm(MCMC.burnin.min = steps_per_child * n,
                                  MCMC.burnin.max = steps_per_child * n)
