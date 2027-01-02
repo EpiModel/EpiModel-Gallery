@@ -684,4 +684,4 @@ EpiModel's default pipeline. Our three custom modules (`infect`, `recov`, `vacci
 - **Phase a testing or treatment intervention** instead of vaccination. The same windowed and reactive logic can wrap any rate parameter --- see [Test and Treat Intervention](../sis-test-and-treat/).
 - **Time-vary the disease parameters themselves**, e.g. a seasonal `inf.prob`, by applying the same `at`-dependent gate inside the infection module.
 - **Combine windowed and reactive logic**: a planned campaign that can be extended if prevalence remains above a threshold.
-- **Layer onto a model with vital dynamics** so vaccination must keep up with the inflow of new susceptibles --- see [SEIR with AON Vaccination](../seir-aon-vaccination/).
+- **Layer onto a model with vital dynamics** so vaccination must keep up with the inflow of new susceptibles --- see [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination/).

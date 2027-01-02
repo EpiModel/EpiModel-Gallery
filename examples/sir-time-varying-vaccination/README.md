@@ -154,7 +154,7 @@ The endemic comparison is the most striking result of the example: the reactive 
 - **Phase a testing or treatment intervention** instead of vaccination. The same windowed/reactive pattern can wrap any rate parameter. See [Test and Treat Intervention](../sis-test-and-treat).
 - **Time-vary the disease parameters themselves**, e.g. seasonal `inf.prob`. Apply the same `at`-dependent gate inside the infection module.
 - **Combine windowed and reactive logic**: a planned campaign that can be extended if prevalence remains above a threshold.
-- **Layer onto a model with vital dynamics** so vaccination must keep up with the inflow of new susceptibles. See [SEIR with AON Vaccination](../seir-aon-vaccination).
+- **Layer onto a model with vital dynamics** so vaccination must keep up with the inflow of new susceptibles. See [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination).
 
 ## Author
 

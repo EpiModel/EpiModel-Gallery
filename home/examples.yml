@@ -24,7 +24,8 @@
 #                  Isolation and distancing
 #   techniques:    Vital dynamics, Waning immunity, Disease stages, Age structure,
 #                  Multiple strains, Behavior, Calibration, Burn-in and restart,
-#                  Parameter sweeps, Transmission chains, Cost-effectiveness
+#                  Parameter sweeps, Transmission chains, Network structure,
+#                  Cost-effectiveness
 #   builds-on:     example directories worth reading first (edges of the learning path)
 #
 # New values are fine: the home page builds its filters from whatever appears here.
@@ -54,16 +55,16 @@ examples:
     builds-on: []
 
   seir-aon-vaccination:
-    short: "All-or-nothing vaccine"
-    summary: "A vaccine that fully protects some recipients and fails in the rest, delivered at baseline, in campaigns, and at birth, with herd effects in an open population."
-    states: [[S, s, Susceptible], [E, e, Exposed], [I, i, Infectious], [R, r, Recovered]]
+    short: "Clustered vaccine refusal"
+    summary: "Measles reaches the same child in three communities that are all 95% vaccinated, with refusal spread evenly, clustered in schools, or hidden among friends, replayed side by side."
+    states: [[S, s, Susceptible], [E, e, "Infected, not yet contagious"], [I, i, Contagious], [R, r, Recovered]]
     side: [[V, v, Vaccine-immune]]
     model: [SEIR]
     network: [One layer]
-    disease: Teaching model
+    disease: Respiratory
     interventions: [Vaccination]
-    techniques: [Vital dynamics]
-    builds-on: [seir-exposed-state, si-vital-dynamics]
+    techniques: [Network structure, Transmission chains, Parameter sweeps]
+    builds-on: [seir-exposed-state]
 
   seirs-leaky-vaccination:
     short: "Leaky vaccine"
@@ -75,7 +76,7 @@ examples:
     disease: Teaching model
     interventions: [Vaccination]
     techniques: [Vital dynamics, Waning immunity]
-    builds-on: [seir-aon-vaccination]
+    builds-on: [si-vital-dynamics, seir-exposed-state]
 
   sis-test-and-treat:
     short: "Test and treat"
@@ -100,7 +101,7 @@ examples:
     disease: Teaching model
     interventions: [Vaccination]
     techniques: [Waning immunity, Parameter sweeps]
-    builds-on: [seir-aon-vaccination]
+    builds-on: [seirs-leaky-vaccination]
 
   seir-contact-tracing:
     short: "Contact tracing"

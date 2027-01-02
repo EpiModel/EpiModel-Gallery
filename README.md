@@ -22,7 +22,7 @@ EpiModel provides built-in SIS/SIR models out of the box, but its module API sup
 
 | Example | Description |
 |---------|-------------|
-| [SEIR with AON Vaccination](https://epimodel.github.io/EpiModel-Gallery/examples/seir-aon-vaccination/) | SEIR with all-or-nothing vaccination, vital dynamics, and herd immunity |
+| [Measles and Clustered Vaccine Refusal](https://epimodel.github.io/EpiModel-Gallery/examples/seir-aon-vaccination/) | Measles SEIR in three communities with the same 95% coverage; refusal spread evenly, clustered in schools, or clustered among friends with `nodematch()`; coverage needed by clustering, where the next vaccinations go, and all-or-nothing against leaky vaccines |
 | [SEIRS with Leaky Vaccination](https://epimodel.github.io/EpiModel-Gallery/examples/seirs-leaky-vaccination/) | SEIRS with leaky vaccination (reduced transmission probability) and vital dynamics |
 | [Test and Treat](https://epimodel.github.io/EpiModel-Gallery/examples/sis-test-and-treat/) | SIS with screening and antibiotic treatment for bacterial STIs |
 | [Time-Varying Vaccination](https://epimodel.github.io/EpiModel-Gallery/examples/sir-time-varying-vaccination/) | SIR with phased, pulse, and reactive (prevalence-triggered) vaccination schedules |

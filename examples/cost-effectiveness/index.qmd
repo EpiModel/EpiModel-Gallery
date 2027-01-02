@@ -1157,7 +1157,7 @@ stopifnot(
 
 The method applies to any intervention and any disease, and most of the code can stay as it is. For a vaccine, for example:
 
-1. **Start from a model of the disease.** Any Gallery example will do, such as [SEIR with vaccination](../seir-aon-vaccination/). For a first model in EpiModel, begin with [SI with vital dynamics](../si-vital-dynamics/).
+1. **Start from a model of the disease.** Any Gallery example will do, such as [measles with vaccination](../seir-aon-vaccination/). For a first model in EpiModel, begin with [SI with vital dynamics](../si-vital-dynamics/).
 2. **Add `tally`, and count what costs money.** Count people in each health state, as here. A vaccine is paid for once per dose and not by the year, so count doses: `dat <- set_epi(dat, "dose.flow", length(vaccinated))`. `by_year()` adds up any count with `flow` in its name.
 3. **List the strategies** from the smallest program to the largest in `strategies`, starting with no program.
 4. **Put in your health states and prices.** The states are named in `count_up()` and `put_prices()`, and the prices are in `care.cost` and `inputs`. Replace `d$prep` with `d$dose.flow` in `count_up()`, and `top_price()` returns the highest price worth paying for a dose.

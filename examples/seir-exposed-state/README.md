@@ -4,9 +4,9 @@
 
 This example demonstrates how to extend EpiModel's built-in SIR model by adding an **Exposed (E)** compartment, creating an SEIR model. The E compartment represents a latent period during which a person has been infected but is not yet infectious to others. Many infectious diseases have this incubation stage (e.g., influenza, measles, COVID-19), making SEIR one of the most widely used compartmental frameworks in infectious disease epidemiology.
 
-The example also includes an **SEIRS extension** that adds waning immunity: recovered individuals eventually lose protection and return to the susceptible pool. This single change fundamentally alters the long-run dynamics — transforming an epidemic that burns out into one that persists endemically.
+The example also includes an **SEIRS extension** that adds waning immunity: recovered individuals eventually lose protection and return to the susceptible pool. This single change fundamentally alters the long-run dynamics, transforming an epidemic that burns out into one that persists endemically.
 
-This is the foundational "custom compartment" example in the Gallery. The techniques shown here — replacing the built-in infection module, writing a custom progression module, and tracking new compartment counts — are the building blocks for all the more complex models in the collection.
+This is the foundational "custom compartment" example in the Gallery. The techniques shown here (replacing the built-in infection module, writing a custom progression module, and tracking new compartment counts) are the building blocks for all the more complex models in the collection.
 
 ## Model Structure
 
@@ -36,7 +36,7 @@ flowchart LR
 
 ### Transmission
 
-Transmission occurs along **discordant edges** — partnerships where one node is susceptible and the other is infectious. For each discordant pair, the per-timestep probability of transmission accounts for multiple acts per partnership:
+Transmission occurs along **discordant edges**: partnerships where one node is susceptible and the other is infectious. For each discordant pair, the per-timestep probability of transmission accounts for multiple acts per partnership:
 
 ```
 finalProb = 1 - (1 - inf.prob) ^ act.rate
@@ -104,10 +104,10 @@ The built-in `prevalence.net` module runs last and computes `s.num`, `i.num`, an
 
 ## Next Steps
 
-- **Add vital dynamics** (births and deaths) to maintain population size over long runs and allow true endemic equilibrium — see [SI with Vital Dynamics](../si-vital-dynamics)
-- **Incorporate vaccination** using all-or-nothing or leaky mechanisms — see [SEIR with AON Vaccination](../seir-aon-vaccination) and [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination)
+- **Add vital dynamics** (births and deaths) to maintain population size over long runs and allow true endemic equilibrium; see [SI with Vital Dynamics](../si-vital-dynamics)
+- **Incorporate vaccination** using all-or-nothing or leaky mechanisms; see [Measles and Clustered Vaccine Refusal](../seir-aon-vaccination) and [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination)
 - **Vary progression rates** by individual attributes (e.g., age, immune status) to model heterogeneous disease courses
-- **Add stage-dependent infectiousness** where transmission probability depends on disease stage (e.g., higher during early infection) — see the [HIV model](../hiv) for this pattern
+- **Add stage-dependent infectiousness** where transmission probability depends on disease stage (e.g., higher during early infection); see the [HIV model](../hiv) for this pattern
 - **Calibrate to a specific pathogen** by substituting published estimates for latent and infectious period durations
 
 ## Authors

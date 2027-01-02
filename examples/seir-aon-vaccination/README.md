@@ -1,180 +1,68 @@
-# SEIR Model with All-or-Nothing Vaccination and Vital Dynamics
+# Measles and Clustered Vaccine Refusal
 
 ## Description
 
-This example demonstrates how to model an **all-or-nothing (AON) vaccination** intervention on an SEIR epidemic over a dynamic network with vital dynamics (births and deaths). In an AON vaccine model, vaccinated individuals are either **fully immune** or **completely unprotected** — there is no partial protection. This is a reasonable approximation for vaccines where the immune response is binary: either sterilizing immunity is achieved or not.
+Three communities of 1,500 children in 10 schools have all vaccinated 95% of their children against measles, about the level that herd immunity is said to need. In the first, unvaccinated children are spread evenly over the schools. In the second they are clustered in a few schools, as personal belief exemptions were in California's kindergartens in 2010. In the third every school reports 95%, but unvaccinated children spend more of their time with each other. The example follows the same introduction of measles in all three. The page opens with an interactive replay of 100 introductions, side by side.
 
-The key extension is a **vaccination cascade** operating through three routes: initial population coverage, ongoing vaccination campaigns, and newborn vaccination. Protected individuals are moved to a separate "V" (vaccine-immune) compartment and cannot be infected. This creates a growing immune population that reduces transmission through **herd immunity** effects — even unvaccinated susceptibles benefit as the infectious pool shrinks.
+1. **Clustering in a network.** All three communities are TERGMs with the same mean degree, contact duration, and share of contacts within school. Clustering by school changes who is vaccinated. Clustering among friends changes the network, with `nodefactor()` and `nodematch()` terms on vaccination status, and leaves every school's coverage as it was. A model in which each school mixes at random cannot tell that community from the first.
 
-This example introduces several important EpiModel techniques: adding custom node attributes for vaccination/protection status, implementing a separate initialization module, modeling vaccination at multiple population entry points, and comparing disease dynamics with and without intervention.
+2. **All-or-nothing and leaky vaccines.** Each child has a susceptibility. An all-or-nothing vaccine sets it to 0 in 97% of recipients and leaves the rest at 1. A leaky vaccine sets it to 0.03 in every recipient, so each day of contact adds 3% of the usual exposure.
+
+3. **The same luck in every scenario.** Each child's response to the vaccine, resistance to infection, and durations are drawn once, before the network is simulated, so scenarios that start from the same seed differ only in what was changed.
+
+The page has four parts. *Part 1* compares the three communities, and then asks what changes if unvaccinated children find each other only at their own school. *Part 2* maps the chance of an outbreak of 20 or more cases over five levels of coverage and four of clustering, in an interactive explorer. *Part 3* asks where 30 more vaccinations would do the most good. *Part 4* compares all-or-nothing and leaky versions of a 97% effective vaccine. The last section reruns the comparison under other assumptions.
+
+The annotated tutorial, with the results, is on the [Gallery website](https://epimodel.github.io/EpiModel-Gallery/examples/seir-aon-vaccination/).
 
 ## Model Structure
 
-### Disease Compartments
+| Status | Description |
+|--------|-------------|
+| `s` | Susceptible: unvaccinated, vaccine failures, and with a leaky vaccine everyone who is vaccinated |
+| `e` | Infected, not yet contagious (mean 10 days) |
+| `i` | Contagious (mean 8 days) |
+| `r` | Recovered, immune |
+| `v` | Fully protected by an all-or-nothing vaccine |
 
-| Compartment | Label | Description |
-|-------------|-------|-------------|
-| Susceptible | **S** | Not infected; at risk of infection |
-| Exposed | **E** | Infected but not yet infectious (latent period) |
-| Infectious | **I** | Infected and capable of transmitting |
-| Recovered | **R** | Recovered with permanent natural immunity |
-| Vaccine-Immune | **V** | Protected by AON vaccination; completely immune |
-
-### Flow Diagram
-
-```mermaid
-flowchart TD
-    in(( )) -->|"arrival"| S
-    in -->|"vaccinated &<br/>protected"| V
-
-    S["<b>S</b><br/>Susceptible"] -->|"infection<br/>(se.flow)"| E["<b>E</b><br/>Exposed"]
-    S -->|"vaccination<br/>campaign"| V["<b>V</b><br/>Vaccine-Immune"]
-    E -->|"progression<br/>(ei.rate)"| I["<b>I</b><br/>Infectious"]
-    I -->|"recovery<br/>(ir.rate)"| R["<b>R</b><br/>Recovered"]
-
-    S -->|"departure"| out1(( ))
-    E -->|"departure"| out2(( ))
-    I -->|"departure<br/>(elevated)"| out3(( ))
-    R -->|"departure"| out4(( ))
-    V -->|"departure"| out5(( ))
-
-    style S fill:#3498db,color:#fff
-    style E fill:#f39c12,color:#fff
-    style I fill:#e74c3c,color:#fff
-    style R fill:#27ae60,color:#fff
-    style V fill:#8e44ad,color:#fff
-    style in fill:none,stroke:none
-    style out1 fill:none,stroke:none
-    style out2 fill:none,stroke:none
-    style out3 fill:none,stroke:none
-    style out4 fill:none,stroke:none
-    style out5 fill:none,stroke:none
-```
-
-### All-or-Nothing Vaccination Mechanism
-
-The AON vaccine works in two steps:
-
-1. **Vaccination**: An individual receives the vaccine (tracked by the `vaccination` attribute: "initial", "progress", or "arrival" depending on the route).
-2. **Protection**: A vaccinated susceptible individual has a probability of receiving protection. If protected, they are moved to `status = "v"` and become completely immune. If not protected, they remain susceptible with `protection = "none"` and cannot be re-vaccinated.
-
-Key assumptions:
-- **Binary immunity**: Protected individuals have 100% immunity (cannot be infected). Unprotected individuals have 0% benefit.
-- **One-shot vaccination**: Individuals can only be vaccinated once. Those who fail to receive protection on their first vaccination do not get a second chance.
-- **No waning**: Vaccine immunity is permanent (SEIR, not SEIRS). Protected individuals remain in the V compartment indefinitely.
-
-### Vaccination Routes
-
-| Route | When | Rate Parameters |
-|-------|------|----------------|
-| Initialization | Timestep 2 only | `vaccination.rate.initialization`, `protection.rate.initialization` |
-| Progression | Every timestep | `vaccination.rate.progression`, `protection.rate.progression` |
-| Arrivals | At birth | `vaccination.rate.arrivals`, `protection.rate.arrivals` |
-
-The effective per-route protection rate is `vaccination.rate × protection.rate`. For example, with `vaccination.rate.arrivals = 0.6` and `protection.rate.arrivals = 0.8`, 48% of newborns become vaccine-immune.
-
-## Network Model
-
-Simple edges-only formation model:
-
-- **`edges`** (target: 200): Mean degree 0.8 in a 500-node network
-- Partnership duration: 50 weeks (~1 year)
-- `d.rate` in `dissolution_coefs` adjusts for population turnover
-- `resimulate.network = TRUE` because population size changes with vital dynamics
+A contact with a contagious child adds `-log(1 - inf.prob)` times the child's susceptibility to their exposure each day. A child is infected when total exposure passes a resistance drawn once from an exponential distribution with mean 1, which is equivalent to a Bernoulli trial for every contact on every day.
 
 ## Modules
 
-### Vaccine Attribute Initialization (`init_vaccine_attrs`)
+| Module | Purpose |
+|--------|---------|
+| `initialize_children` | Replaces `initialize.net()`: draws each child's luck, then calls it |
+| `vaccinate` | Runs once: vaccinates all but the most hesitant children of each school, sets susceptibility, and places the first case |
+| `update_contacts` | Calls EpiModel's `resim_nets()` only while someone is infected |
+| `progress` | Infected to contagious to recovered, after each child's own durations |
+| `infect` | Adds up exposure over contacts, infects, and records who infected whom |
 
-Runs once at the first module call (detected via `override.null.error`). Initializes `vaccination` and `protection` attributes for all nodes. Stochastic vaccination of the initial population with protection conditional on susceptible status.
-
-### Infection Module (`infect`)
-
-Standard S → E transmission along discordant edges. Protected individuals (`status = "v"`) are automatically excluded from the susceptible pool by `discord_edgelist()`, which only considers `status = "s"` as susceptible. This is the mechanism by which AON vaccination prevents infection — no special logic needed in the infection module itself.
-
-### Disease Progression Module (`progress`)
-
-Simulates E → I (at `ei.rate`) and I → R (at `ir.rate`). No R → S transition — this is an SEIR model with permanent natural immunity.
-
-### Departure Module (`dfunc`)
-
-Simulates mortality with disease-induced excess. All nodes face `departure.rate`; infected individuals face `departure.rate × departure.disease.mult`.
-
-### Arrival Module (`afunc`)
-
-Simulates births and ongoing vaccination each timestep. Two processes:
-1. **Progression**: Unvaccinated active nodes may be vaccinated, with protection for vaccinated susceptibles
-2. **Arrivals**: New nodes enter as susceptible, may be vaccinated at birth
-
-After all vaccination processing, susceptible nodes with protection are moved to `status = "v"`.
+The network updates first each day, then progression, then infection, so a child is contagious for exactly the number of days drawn.
 
 ## Parameters
 
-### Transmission
-
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `inf.prob` | Per-act transmission probability | 0.5 |
-| `act.rate` | Acts per partnership per week | 1 |
+| `inf.prob` | Transmission per contact per day; gives a basic reproduction number of about 12 | 0.16 |
+| `latent.mean`, `infectious.mean` | Mean days from infection to contagiousness, and contagious | 10, 8 |
+| `duration.cv` | Standard deviation of both durations relative to the mean | 0.2 |
+| `vaccine.efficacy` | Efficacy of two doses | 0.97 |
+| `vaccine.leaky` | 0 for all-or-nothing, 1 for leaky | 0 |
+| `unvax.by.school` | Number of unvaccinated children in each school | by scenario |
+| `first.case.pool` | Number of children in each school, most hesitant first, from whom the first case is drawn | `unvax.by.school` |
 
-### Disease Progression
+The network has a mean degree of 15, with 80% of contacts within school and a mean contact duration of 20 days. Nobody responds to the outbreak: there is no exclusion from school and no vaccination campaign.
 
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `ei.rate` | E → I rate (mean latent ~20 weeks) | 0.05 |
-| `ir.rate` | I → R rate (mean infectious ~20 weeks) | 0.05 |
+## Running the Example
 
-### Vital Dynamics
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `departure.rate` | Baseline weekly mortality rate | 0.008 |
-| `departure.disease.mult` | Mortality multiplier for infected | 2 |
-| `arrival.rate` | Per-capita weekly birth rate | 0.01 |
-
-### Vaccination (All-or-Nothing)
-
-| Parameter | Description | No Vax | Strong Vax |
-|-----------|-------------|--------|------------|
-| `vaccination.rate.initialization` | Initial population vaccination rate | 0 | 0.05 |
-| `protection.rate.initialization` | Protection rate for initial vaccinees | 0 | 0.8 |
-| `vaccination.rate.progression` | Weekly campaign vaccination rate | 0 | 0.05 |
-| `protection.rate.progression` | Protection rate for campaign vaccinees | 0 | 0.8 |
-| `vaccination.rate.arrivals` | Newborn vaccination rate | 0 | 0.6 |
-| `protection.rate.arrivals` | Protection rate for vaccinated newborns | 0 | 0.8 |
-
-### Network
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| Population size | Number of nodes | 500 |
-| Mean degree | Average concurrent partnerships | 0.8 |
-| Partnership duration | Mean edge duration (weeks) | 50 |
-
-## Module Execution Order
-
-```
-resim_nets → initAttr → departures → arrivals → infection → progress → prevalence
-```
-
-Departures and arrivals run before infection so the network reflects the current population when transmission is simulated. The `initAttr` module only operates at the first timestep.
-
-## Scenarios
-
-| Scenario | Vaccination | Expected Outcome |
-|----------|-------------|-----------------|
-| No vaccination | All rates = 0 | SEIR epidemic limited only by natural immunity and turnover |
-| Strong AON | High rates (see table) | Growing V compartment suppresses epidemic via herd immunity |
+`Rscript examples/seir-aon-vaccination/model.R "run_full <- TRUE"` runs the full settings from the repository root. Without the argument, `Rscript` uses small continuous-integration settings.
 
 ## Next Steps
 
-- **Add waning vaccine immunity** to convert V → S, making vaccine protection temporary (SEIR-V with waning)
-- **Compare with leaky vaccination** — see [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination) for the alternative vaccine model where protection reduces but does not eliminate transmission
-- **Add booster doses** by allowing re-vaccination of individuals whose protection has waned
-- **Implement age-targeted vaccination** by combining with age attributes — see [SI with Vital Dynamics](../si-vital-dynamics) for the age module pattern
-- **Model vaccine hesitancy** by making vaccination rates heterogeneous across individuals or network neighborhoods
-- **Add cost-effectiveness analysis** to evaluate the vaccination program's efficiency — see [Cost-Effectiveness Analysis](../cost-effectiveness)
+- Use the real number of unvaccinated children in each school of a district
+- Add a response: exclusion of unvaccinated classmates, or a vaccination campaign once a case is found
+- Add households, where siblings usually share vaccination status; see [RSV](../rsv)
+- Add a leaky vaccine with waning immunity and vital dynamics; see [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination)
 
 ## Author
 
-Connor M. Van Meter, Emory University
+Samuel M. Jenness and Connor M. Van Meter, Emory University
