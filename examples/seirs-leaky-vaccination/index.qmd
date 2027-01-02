@@ -1,7 +1,7 @@
 ---
 title: "SEIRS with Leaky Vaccination"
 description: "Implements leaky vaccination where protection reduces (rather than eliminates) infection risk, on an SEIRS model with waning immunity and vital dynamics."
-author: "Samuel M. Jenness"
+author: "Samuel M. Jenness, Connor M. Van Meter"
 date: "2018-12-01"
 categories: [SEIRS, vaccination, vaccine efficacy, vital dynamics, intermediate]
 order: 4
@@ -14,7 +14,7 @@ This example demonstrates how to model a **leaky vaccination** intervention on a
 
 Leaky vaccines are the more realistic model for many real-world vaccines (e.g., influenza, pertussis, COVID-19) where protection reduces the likelihood of infection but does not eliminate it. The key parameter is `vaccine.efficacy` ($\psi$): a protected individual's transmission probability is reduced to $(1 - \psi) \times$ `inf.prob`. With 80% efficacy, a protected individual faces only 20% of the baseline transmission risk per act.
 
-This example also uses a SEIRS disease model with waning natural immunity (R $\rightarrow$ S), creating endemic dynamics where the disease persists indefinitely. Importantly, vaccine protection persists through the SEIRS cycle: if a protected individual is infected, progresses through E $\rightarrow$ I $\rightarrow$ R $\rightarrow$ S, they retain their protection attribute and benefit from reduced transmission probability again upon re-entering the susceptible pool.
+This example also uses a SEIRS disease model with waning natural immunity (R $\rightarrow$ S), so that without vaccination the infection keeps circulating. Vaccine protection persists through the SEIRS cycle: if a protected individual is infected, progresses through E $\rightarrow$ I $\rightarrow$ R $\rightarrow$ S, they retain their protection attribute and benefit from reduced transmission probability again upon re-entering the susceptible pool.
 
 ::: {.callout-tip}
 ## Download the Standalone Scripts
@@ -214,9 +214,14 @@ progress <- function(dat, at) {
   ir.rate <- get_param(dat, "ir.rate")
   rs.rate <- get_param(dat, "rs.rate")
 
+  ## Who is in each stage at the start of the step ##
+  # Read before anyone moves, so nobody passes through two stages in a step.
+  idsEligProg <- which(active == 1 & status == "e")
+  idsEligRec <- which(active == 1 & status == "i")
+  idsEligSus <- which(active == 1 & status == "r")
+
   ## E -> I (exposed to infectious) ##
   nProg <- 0
-  idsEligProg <- which(active == 1 & status == "e")
   nEligProg <- length(idsEligProg)
 
   if (nEligProg > 0) {
@@ -230,7 +235,6 @@ progress <- function(dat, at) {
 
   ## I -> R (infectious to recovered) ##
   nRec <- 0
-  idsEligRec <- which(active == 1 & status == "i")
   nEligRec <- length(idsEligRec)
 
   if (nEligRec > 0) {
@@ -244,7 +248,6 @@ progress <- function(dat, at) {
 
   ## R -> S (recovered to susceptible, waning immunity) ##
   nSus <- 0
-  idsEligSus <- which(active == 1 & status == "r")
   nEligSus <- length(idsEligSus)
 
   if (nEligSus > 0) {
@@ -299,7 +302,7 @@ dfunc <- function(dat, at) {
     dep_rates_of_elig <- departure.rates[idsElig]
 
     idsElig.inf <- which(status[idsElig] == "i")
-    dep_rates_of_elig[idsElig.inf] <- departure.rates[idsElig.inf] *
+    dep_rates_of_elig[idsElig.inf] <- dep_rates_of_elig[idsElig.inf] *
       departure.dis.mult # <1>
 
     ## Stochastic departure process ##
@@ -539,19 +542,19 @@ control <- control.net(
   arrivals.FUN = afunc,
   resimulate.network = TRUE, # <1>
   verbose = FALSE,
-  module.order = c("resim_nets.FUN",
+  module.order = c("resim_nets.FUN", "summary_nets.FUN",
                    "departures.FUN", "arrivals.FUN",
-                   "infection.FUN", "progress.FUN",
-                   "prevalence.FUN") # <2>
+                   "progress.FUN", "infection.FUN",
+                   "nwupdate.FUN", "prevalence.FUN") # <2>
 )
 ```
 1. `resimulate.network = TRUE` is required because vital dynamics change the population size, so the network must be re-simulated at each timestep.
-2. The explicit module order ensures departures and arrivals run before infection, so the network reflects the current population when transmission is simulated.
+2. The order has to list every module that should run, including EpiModel's own. `nwupdate.FUN` keeps the network in step with the population: without it, people who arrive never form partnerships, and the epidemic dies out for lack of contacts. `summary_nets.FUN` records network statistics.
 
 
 ### Scenario 1: No Vaccination (SEIRS Baseline)
 
-Without vaccination, the SEIRS model produces endemic dynamics. Waning immunity (R $\rightarrow$ S at `rs.rate`) continuously replenishes the susceptible pool, sustaining ongoing transmission indefinitely.
+Without vaccination, waning immunity (R $\rightarrow$ S at `rs.rate`) and arrivals keep replenishing the susceptible pool, so transmission continues.
 
 ```{r}
 #| label: sim-novax
@@ -577,7 +580,7 @@ print(sim_novax)
 
 ### Scenario 2: Leaky Vaccination Program
 
-With a leaky vaccine at 80% efficacy, protected individuals face only 20% of the baseline transmission probability. Unlike AON vaccination, protected individuals can still be infected --- just at a reduced rate. If infected, they progress through E $\rightarrow$ I $\rightarrow$ R $\rightarrow$ S normally, retaining their protection attribute for subsequent exposures.
+With a leaky vaccine at 80% efficacy, protected individuals face only 20% of the baseline transmission probability. Everyone who is vaccinated gets this partial protection, so the three protection rates are 1. (A protection rate below 1 would add an all-or-nothing component: some vaccinated people would get no protection at all.) Unlike AON vaccination, protected individuals can still be infected, at a reduced rate. If infected, they progress through E $\rightarrow$ I $\rightarrow$ R $\rightarrow$ S normally, retaining their protection attribute for subsequent exposures.
 
 ```{r}
 #| label: sim-vax
@@ -588,11 +591,11 @@ param_vax <- param.net(
   departure.disease.mult = 2,
   arrival.rate = 0.008,
   vaccination.rate.initialization = 0.05,
-  protection.rate.initialization = 0.8,
+  protection.rate.initialization = 1,
   vaccination.rate.progression = 0.05,
-  protection.rate.progression = 0.8,
+  protection.rate.progression = 1,
   vaccination.rate.arrivals = 0.6,
-  protection.rate.arrivals = 0.8,
+  protection.rate.arrivals = 1,
   vaccine.efficacy = 0.8 # <1>
 )
 
@@ -604,7 +607,7 @@ print(sim_vax)
 
 ## Analysis
 
-We compute derived epidemiological measures and compare the two scenarios visually. The headline result: leaky vaccination reduces but does not eliminate disease. Unlike AON vaccination (which can achieve herd immunity), leaky vaccines allow breakthrough infections, so some transmission persists even at high coverage.
+We compute derived epidemiological measures and compare the two scenarios visually. A leaky vaccine lets vaccinated people be infected, but it can still end transmission in a population. At these settings the infection dies out in most simulations with the vaccination program, and persists in most without it.
 
 ```{r}
 #| label: epi-mutate
@@ -617,7 +620,7 @@ sim_vax <- mutate_epi(sim_vax, prev = i.num / num)
 
 ```{r}
 #| label: fig-prevalence
-#| fig-cap: "Disease prevalence over time comparing no vaccination (red) with leaky vaccination at 80% efficacy (green). Leaky vaccination substantially reduces prevalence but does not eliminate transmission."
+#| fig-cap: "Disease prevalence over time comparing no vaccination (red) with leaky vaccination at 80% efficacy (green). Shaded bands show the interquartile range across simulations."
 par(mfrow = c(1, 1), mar = c(3, 3, 2, 1), mgp = c(2, 1, 0))
 plot(sim_novax, y = "prev",
      main = "Prevalence: No Vaccination vs. Leaky Vaccination",
@@ -637,11 +640,11 @@ legend("topright",
 
 ### SEIRS Compartments (No Vaccination)
 
-Without vaccination, the SEIRS dynamics show an endemic equilibrium. The R $\rightarrow$ S waning immunity transition continuously replenishes susceptibles, sustaining ongoing transmission indefinitely.
+Without vaccination, the infection settles at a low, continuing prevalence after the first wave, as the R $\rightarrow$ S transition and arrivals replenish the susceptible pool.
 
 ```{r}
 #| label: fig-compartments-novax
-#| fig-cap: "SEIRS compartment counts over time without vaccination, showing endemic equilibrium dynamics."
+#| fig-cap: "SEIRS compartment counts over time without vaccination."
 par(mfrow = c(2, 2), mar = c(3, 3, 2, 1), mgp = c(2, 1, 0))
 plot(sim_novax, y = "s.num",
      main = "Susceptible (S)", ylab = "Count", xlab = "Week",
@@ -716,7 +719,7 @@ plot(sim_vax, y = "prt.num",
 
 ### Incidence Comparison
 
-New infections (S $\rightarrow$ E) per week show the direct impact of leaky vaccination on transmission. Vaccination reduces but does not eliminate new infections --- breakthrough infections occur at a reduced rate among protected individuals.
+New infections (S $\rightarrow$ E) per week show the direct impact of leaky vaccination on transmission. Infections among vaccinated people still occur, at a reduced rate.
 
 ```{r}
 #| label: fig-incidence
@@ -807,11 +810,11 @@ data.frame(
 | Parameter | Description | No Vax | Leaky Vax |
 |-----------|-------------|--------|-----------|
 | `vaccination.rate.initialization` | Initial population vaccination rate | 0 | 0.05 |
-| `protection.rate.initialization` | Protection rate for initial vaccinees | 0 | 0.8 |
+| `protection.rate.initialization` | Share of initial vaccinees with (partial) protection | 0 | 1 |
 | `vaccination.rate.progression` | Weekly campaign vaccination rate | 0 | 0.05 |
-| `protection.rate.progression` | Protection rate for campaign vaccinees | 0 | 0.8 |
+| `protection.rate.progression` | Share of campaign vaccinees with (partial) protection | 0 | 1 |
 | `vaccination.rate.arrivals` | Newborn vaccination rate | 0 | 0.6 |
-| `protection.rate.arrivals` | Protection rate for vaccinated newborns | 0 | 0.8 |
+| `protection.rate.arrivals` | Share of vaccinated newborns with (partial) protection | 0 | 1 |
 
 ### Network
 
@@ -827,15 +830,15 @@ data.frame(
 The module pipeline runs in this order at each timestep:
 
 ```
-resim_nets -> departures -> arrivals -> infection -> progress -> prevalence
+resim_nets -> summary_nets -> departures -> arrivals -> progress -> infection -> nwupdate -> prevalence
 ```
 
-Departures and arrivals run before infection so the network reflects the current population when transmission is simulated. Infection runs before progression so newly exposed individuals do not immediately progress in the same timestep.
+People who depart take part in no further transmission from that step on, and people who arrive join the network at the end of the step, when `nwupdate` updates it, and can form partnerships from the next step. Progression runs before infection so that newly exposed individuals do not progress in the same timestep and so that the counts recorded by the infection module are current.
 
 
 ## Next Steps
 
-- **Compare with AON vaccination** --- see [SEIR with All-or-Nothing Vaccination](../seir-aon-vaccination/) for the alternative model where protection is binary (immune or not)
+- **Compare with an all-or-nothing vaccine**: [Measles and Clustered Vaccine Refusal](../seir-aon-vaccination/) models a vaccine that protects most recipients completely and the rest not at all, and compares it with a leaky vaccine of the same efficacy
 - **Add waning vaccine protection** by implementing a time-dependent reduction in `vaccine.efficacy` or a stochastic loss of protection status
 - **Vary vaccine efficacy** across a range (e.g., 0.2 to 0.95) to map the dose-response relationship between efficacy and population-level impact
 - **Implement risk-based vaccination** by targeting vaccination to high-degree nodes or other network-based risk factors

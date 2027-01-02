@@ -897,4 +897,4 @@ This model provides a foundation for more detailed syphilis modeling. Possible e
 - **Heterogeneous progression**: Varying progression rates by individual attributes such as age or immune status.
 - **Partial immunity**: Modeling reinfection with reduced susceptibility after recovery.
 - **Partner notification**: Adding contact tracing as an additional pathway to treatment, complementing both symptomatic diagnosis and population screening.
-- **Vaccination**: Adding a vaccination compartment for syphilis prevention. See the [SEIR with All-or-Nothing Vaccination](../seir-aon-vaccination/) example for vaccination modeling patterns.
+- **Vaccination**: Adding a vaccination compartment for syphilis prevention. See [Measles and Clustered Vaccine Refusal](../seir-aon-vaccination/) for all-or-nothing and leaky vaccines, and [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination/) for vaccination over time in an open population.

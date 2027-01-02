@@ -2,11 +2,11 @@
 
 ## Description
 
-This example demonstrates how to model a **leaky vaccination** intervention on an SEIRS epidemic over a dynamic network with vital dynamics (arrivals and departures). In a leaky vaccine model, protected individuals are **not fully immune** — instead, they face a **reduced probability of infection** determined by the vaccine efficacy. This contrasts with the all-or-nothing (AON) model where protected individuals are completely immune.
+This example demonstrates how to model a **leaky vaccination** intervention on an SEIRS epidemic over a dynamic network with vital dynamics (arrivals and departures). In a leaky vaccine model, protected individuals are **not fully immune**. Instead, they face a **reduced probability of infection** determined by the vaccine efficacy. This contrasts with the all-or-nothing (AON) model where protected individuals are completely immune.
 
 Leaky vaccines are the more realistic model for many real-world vaccines (e.g., influenza, pertussis, COVID-19) where protection reduces the likelihood of infection but does not eliminate it. The key parameter is `vaccine.efficacy` (ψ): a protected individual's transmission probability is reduced to `(1 - ψ) × inf.prob`. With 80% efficacy, a protected individual faces only 20% of the baseline transmission risk per act.
 
-This example also uses a **SEIRS** disease model with waning natural immunity (R → S), creating endemic dynamics where the disease persists indefinitely. Importantly, vaccine protection **persists through the SEIRS cycle**: if a protected individual is infected, progresses through E → I → R → S, they retain their protection attribute and benefit from reduced transmission probability again upon re-entering the susceptible pool.
+This example also uses a **SEIRS** disease model with waning natural immunity (R → S), so that without vaccination the infection keeps circulating. Vaccine protection **persists through the SEIRS cycle**: if a protected individual is infected, progresses through E → I → R → S, they retain their protection attribute and benefit from reduced transmission probability again upon re-entering the susceptible pool.
 
 ## Model Structure
 
@@ -71,7 +71,7 @@ This means vaccine protection is probabilistic at every exposure event, not bina
 
 ### Vaccination Routes
 
-Same three-route vaccination cascade as the AON model:
+People are vaccinated by three routes:
 
 | Route | When | Rate Parameters |
 |-------|------|----------------|
@@ -101,7 +101,7 @@ Replaces EpiModel's built-in infection module to implement **heterogeneous trans
 
 ### Disease Progression Module (`progress`)
 
-Simulates E → I (at `ei.rate`), I → R (at `ir.rate`), and R → S (at `rs.rate`). The R → S transition represents waning natural immunity, creating endemic SEIRS dynamics.
+Simulates E → I (at `ei.rate`), I → R (at `ir.rate`), and R → S (at `rs.rate`). The R → S transition represents waning natural immunity. Everyone makes at most one of these moves per step.
 
 ### Departure Module (`dfunc`)
 
@@ -119,7 +119,7 @@ Simulates arrivals and all three vaccination routes. At timestep 2 (EpiModel con
 |-----------|-------------|---------|
 | `inf.prob` | Per-act transmission probability (unprotected) | 0.5 |
 | `act.rate` | Acts per partnership per week | 1 |
-| `vaccine.efficacy` | Reduction in transmission for protected (0–1) | 0.8 |
+| `vaccine.efficacy` | Reduction in transmission for protected (0 to 1) | 0.8 |
 
 ### Disease Progression (SEIRS)
 
@@ -135,18 +135,18 @@ Simulates arrivals and all three vaccination routes. At timestep 2 (EpiModel con
 |-----------|-------------|---------|
 | `departure.rate` | Baseline weekly mortality rate | 0.008 |
 | `departure.disease.mult` | Mortality multiplier for infected | 2 |
-| `arrival.rate` | Per-capita weekly birth rate | 0.01 |
+| `arrival.rate` | Per-capita weekly birth rate | 0.008 |
 
 ### Vaccination (Leaky)
 
 | Parameter | Description | No Vax | Leaky Vax |
 |-----------|-------------|--------|-----------|
 | `vaccination.rate.initialization` | Initial population vaccination rate | 0 | 0.05 |
-| `protection.rate.initialization` | Protection rate for initial vaccinees | 0 | 0.8 |
+| `protection.rate.initialization` | Share of initial vaccinees with (partial) protection | 0 | 1 |
 | `vaccination.rate.progression` | Weekly campaign vaccination rate | 0 | 0.05 |
-| `protection.rate.progression` | Protection rate for campaign vaccinees | 0 | 0.8 |
+| `protection.rate.progression` | Share of campaign vaccinees with (partial) protection | 0 | 1 |
 | `vaccination.rate.arrivals` | Newborn vaccination rate | 0 | 0.6 |
-| `protection.rate.arrivals` | Protection rate for vaccinated newborns | 0 | 0.8 |
+| `protection.rate.arrivals` | Share of vaccinated newborns with (partial) protection | 0 | 1 |
 
 ### Network
 
@@ -159,27 +159,27 @@ Simulates arrivals and all three vaccination routes. At timestep 2 (EpiModel con
 ## Module Execution Order
 
 ```
-resim_nets → departures → arrivals → infection → progress → prevalence
+resim_nets → summary_nets → departures → arrivals → progress → infection → nwupdate → prevalence
 ```
 
-Departures and arrivals run before infection so the network reflects the current population when transmission is simulated. Infection runs before progression so newly exposed individuals don't immediately progress in the same timestep.
+People who depart take part in no further transmission from that step on, and people who arrive can form partnerships from the next step, after `nwupdate` adds them to the network. Progression runs before infection so that newly exposed individuals do not progress in the same timestep.
 
 ## Scenarios
 
 | Scenario | Vaccination | Expected Outcome |
 |----------|-------------|-----------------|
-| No vaccination | All rates = 0, efficacy = 0 | SEIRS endemic equilibrium |
-| Leaky vaccination | High rates, 80% efficacy | Reduced but not eliminated transmission |
+| No vaccination | All rates = 0, efficacy = 0 | Infection keeps circulating |
+| Leaky vaccination | High rates, 80% efficacy | Far fewer infections; transmission dies out in most simulations |
 
 ## Next Steps
 
-- **Compare with AON vaccination** — see [SEIR with All-or-Nothing Vaccination](../seir-aon-vaccination) for the alternative model where protection is binary (immune or not)
+- **Compare with an all-or-nothing vaccine**: [Measles and Clustered Vaccine Refusal](../seir-aon-vaccination) models a vaccine that protects most recipients completely and the rest not at all, and compares it with a leaky vaccine of the same efficacy
 - **Add waning vaccine protection** by implementing a time-dependent reduction in `vaccine.efficacy` or a stochastic loss of protection status
 - **Vary vaccine efficacy** across a range (e.g., 0.2 to 0.95) to map the dose-response relationship between efficacy and population-level impact
 - **Implement risk-based vaccination** by targeting vaccination to high-degree nodes or other network-based risk factors
 - **Add a second dose or booster** by allowing re-vaccination of previously vaccinated individuals
-- **Combine with age structure** — see [SI with Vital Dynamics](../si-vital-dynamics) for age-specific modules that could target vaccination by age group
+- **Combine with age structure**: see [SI with Vital Dynamics](../si-vital-dynamics) for age-specific modules that could target vaccination by age group
 
 ## Author
 
-Connor M. Van Meter, Emory University
+Samuel M. Jenness and Connor M. Van Meter, Emory University

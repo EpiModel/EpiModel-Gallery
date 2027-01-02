@@ -1,0 +1,30 @@
+/* The schematic figures of the measles example: HTML text and small SVG
+   drawings that reflow with the width of the page. */
+
+.ms { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 1rem 1.1rem; margin: .4rem 0; color: var(--ink); text-align: left; line-height: 1.4; }
+.ms p { margin: 0; }
+.ms svg { display: block; width: 100%; height: auto; }
+.ms svg text { font-family: inherit; fill: var(--ink-2); }
+.ms-h { font: 700 1.02rem var(--head-font); color: var(--ink); }
+.ms-sub { font-size: .94rem; color: var(--ink-2); }
+.ms-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: .8rem; }
+.ms-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: .8rem .9rem; min-width: 0; }
+.ms-card svg { margin: .6rem 0; max-width: 340px; }
+
+.ms-flow { display: flex; align-items: flex-start; justify-content: center; max-width: 760px; margin: 0 auto; }
+.ms-node { display: flex; flex-direction: column; align-items: center; width: 7.4rem; flex: none; }
+.ms-node b { width: 3.2rem; height: 3.2rem; border-radius: 50%; display: grid; place-items: center; font: 700 1.3rem var(--head-font); }
+.ms-node span { font-size: .92rem; color: var(--ink-2); text-align: center; margin-top: .3rem; line-height: 1.25; }
+.ms-arrow { height: 2px; background: var(--edge-strong); margin: 1.6rem -1.6rem 0; position: relative; flex: 1; min-width: 1rem; }
+.ms-arrow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--edge-strong); border-right: 0; }
+.ms-side { margin: 1rem auto 0; max-width: 620px; display: flex; gap: .8rem; align-items: center; padding: .55rem .9rem; background: #f3f1fb; border: 1px solid #cbc5f0; border-radius: 8px; font-size: .94rem; color: var(--ink-2); }
+.ms-side b { width: 2.3rem; height: 2.3rem; border-radius: 50%; display: grid; place-items: center; flex: none; background: #6250d6; color: #fff; font: 700 1.05rem var(--head-font); }
+
+/* No copy button for the hidden code cells behind the interactive figures. */
+.code-copy-outer-scaffold:has(> .hidden) { display: none; }
+
+@media (max-width: 640px) {
+  .ms { padding: .8rem .7rem; }
+  .ms-node { width: 4.9rem; } .ms-node b { width: 2.6rem; height: 2.6rem; font-size: 1.1rem; } .ms-node span { font-size: .8rem; }
+  .ms-arrow { margin: 1.3rem -1rem 0; min-width: .4rem; }
+}

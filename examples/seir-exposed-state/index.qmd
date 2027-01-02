@@ -478,7 +478,7 @@ The built-in `prevalence.net` module runs last and computes `s.num`, `i.num`, an
 ## Next Steps
 
 - **Add vital dynamics** (births and deaths) to maintain population size over long runs and allow true endemic equilibrium --- see [SI with Vital Dynamics](../si-vital-dynamics/)
-- **Incorporate vaccination** using all-or-nothing or leaky mechanisms --- see [SEIR with AON Vaccination](../seir-aon-vaccination/) and [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination/)
+- **Incorporate vaccination** using all-or-nothing or leaky mechanisms --- see [Measles and Clustered Vaccine Refusal](../seir-aon-vaccination/) and [SEIRS with Leaky Vaccination](../seirs-leaky-vaccination/)
 - **Vary progression rates** by individual attributes (e.g., age, immune status) to model heterogeneous disease courses
 - **Add stage-dependent infectiousness** where transmission probability depends on disease stage --- see the [HIV model](../hiv/) for this pattern
 - **Calibrate to a specific pathogen** by substituting published estimates for latent and infectious period durations

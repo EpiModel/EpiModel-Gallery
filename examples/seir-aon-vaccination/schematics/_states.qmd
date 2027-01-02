@@ -1,0 +1,6 @@
+```{=html}
+<div class="ms">
+  <div class="ms-flow"><div class="ms-node"><b style="background:#2a78d6;color:#fff">S</b><span>susceptible</span></div><div class="ms-arrow" aria-hidden="true"></div><div class="ms-node"><b style="background:#eda100;color:#1f2a33">E</b><span>infected, not yet contagious<br>10 days</span></div><div class="ms-arrow" aria-hidden="true"></div><div class="ms-node"><b style="background:#e34948;color:#fff">I</b><span>contagious<br>8 days</span></div><div class="ms-arrow" aria-hidden="true"></div><div class="ms-node"><b style="background:#1baf7a;color:#fff">R</b><span>recovered, immune</span></div></div>
+  <div class="ms-side"><b>V</b><span>97 of 100 vaccinated children start here, fully protected. The other 3 start in S, and nobody knows who they are.</span></div>
+</div>
+```

@@ -581,5 +581,5 @@ This example illustrates how EpiModel's modular architecture allows the infectio
 
 - [**SEIR with Exposed State**](../seir-exposed-state/): Adds a latent period between exposure and infectiousness --- a complementary way to model delayed onset dynamics.
 - [**SIS with Competing Strains**](../sis-competing-strains/): Models two competing behaviors or strains on the same network, which could be extended to competing innovations in a diffusion context.
-- [**SEIR with All-or-Nothing Vaccination**](../seir-aon-vaccination/): Demonstrates threshold-based protection mechanics that parallel the threshold diffusion concept.
+- [**Measles and Clustered Vaccine Refusal**](../seir-aon-vaccination/): Each child is infected once their exposure adds up to a threshold of their own, a close relative of threshold diffusion, and contacts are clustered by vaccination status.
 - [**Cost-Effectiveness Analysis**](../cost-effectiveness/): Shows how to attach outcome measures (costs, QALYs) to simulation results --- applicable to evaluating diffusion intervention strategies.

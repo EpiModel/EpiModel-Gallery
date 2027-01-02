@@ -3,7 +3,7 @@
 ## SEIRS Model with Leaky Vaccination and Vital Dynamics
 ## EpiModel Gallery (https://github.com/statnet/EpiModel-Gallery)
 ##
-## Authors: Connor M. Van Meter (Emory University)
+## Authors: Samuel M. Jenness, Connor M. Van Meter (Emory University)
 ## Date: December 2018
 ##
 
@@ -94,9 +94,9 @@ source("examples/seirs-leaky-vaccination/module-fx.R")
 # Initial conditions: 20 infected nodes (4% prevalence)
 init <- init.net(i.num = 20)
 
-# Control settings: custom modules with explicit execution order.
-# Departures and arrivals run before infection so the network reflects
-# the current population when transmission is simulated.
+# Control settings: custom modules with explicit execution order. The order
+# lists EpiModel's own modules too: without nwupdate.FUN, people who arrive
+# never form partnerships.
 control <- control.net(
   type = NULL,
   nsteps = nsteps,
@@ -108,18 +108,17 @@ control <- control.net(
   arrivals.FUN = afunc,
   resimulate.network = TRUE,
   verbose = FALSE,
-  module.order = c("resim_nets.FUN",
+  module.order = c("resim_nets.FUN", "summary_nets.FUN",
                    "departures.FUN", "arrivals.FUN",
-                   "infection.FUN", "progress.FUN",
-                   "prevalence.FUN")
+                   "progress.FUN", "infection.FUN",
+                   "nwupdate.FUN", "prevalence.FUN")
 )
 
 
 # 3. Scenario 1: No Vaccination (SEIRS Baseline) -----------------------------
 
-# No vaccination at any route. The SEIRS model produces endemic dynamics:
-# waning immunity (R -> S at rs.rate) continuously replenishes the
-# susceptible pool, sustaining ongoing transmission indefinitely.
+# No vaccination at any route. Waning immunity (R -> S at rs.rate) and
+# arrivals keep replenishing the susceptible pool, so transmission continues.
 param_novax <- param.net(
   inf.prob = 0.5, act.rate = 1,
   ei.rate = 0.05, ir.rate = 0.05, rs.rate = 0.05,
@@ -143,7 +142,8 @@ print(sim_novax)
 
 # Leaky vaccine with 80% efficacy: protected individuals face only 20%
 # of the baseline transmission probability. Unlike AON vaccination,
-# protected individuals CAN still be infected -- just at a reduced rate.
+# protected individuals CAN still be infected, at a reduced rate. Everyone
+# vaccinated gets this partial protection, so the protection rates are 1.
 # If infected, they progress through E -> I -> R -> S normally, retaining
 # their protection attribute for subsequent exposures.
 param_vax <- param.net(
@@ -153,11 +153,11 @@ param_vax <- param.net(
   departure.disease.mult = 2,
   arrival.rate = 0.008,
   vaccination.rate.initialization = 0.05,
-  protection.rate.initialization = 0.8,
+  protection.rate.initialization = 1,
   vaccination.rate.progression = 0.05,
-  protection.rate.progression = 0.8,
+  protection.rate.progression = 1,
   vaccination.rate.arrivals = 0.6,
-  protection.rate.arrivals = 0.8,
+  protection.rate.arrivals = 1,
   vaccine.efficacy = 0.8
 )
 
@@ -173,10 +173,8 @@ sim_vax <- mutate_epi(sim_vax, prev = i.num / num)
 
 
 ## --- Plot 1: Prevalence Comparison ---
-# The headline result: leaky vaccination reduces but does not eliminate
-# disease. Unlike AON vaccination (which can achieve herd immunity),
-# leaky vaccines allow breakthrough infections, so some transmission
-# persists even at high coverage.
+# A leaky vaccine lets vaccinated people be infected, but it can still end
+# transmission in a population.
 par(mfrow = c(1, 1), mar = c(3, 3, 2, 1), mgp = c(2, 1, 0))
 plot(sim_novax, y = "prev",
      main = "Prevalence: No Vaccination vs. Leaky Vaccination",
@@ -194,9 +192,8 @@ legend("topright",
 
 
 ## --- Plot 2: SEIRS Compartments (No Vaccination) ---
-# Without vaccination, SEIRS dynamics show endemic equilibrium: the
-# R -> S waning immunity transition continuously replenishes susceptibles,
-# sustaining ongoing transmission.
+# Without vaccination, the infection settles at a low, continuing
+# prevalence after the first wave.
 par(mfrow = c(2, 2), mar = c(3, 3, 2, 1), mgp = c(2, 1, 0))
 plot(sim_novax, y = "s.num",
      main = "Susceptible (S)", ylab = "Count", xlab = "Week",
